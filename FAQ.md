@@ -1,0 +1,51 @@
+# FAQ
+
+> [English](Home) | [Русский](FAQ.ru) | [中文](FAQ.zh)
+
+## Why do the expert weights go to host RAM instead of "just fitting"?
+A 384-expert × 69-layer model has ~118 GiB of expert weights *per TP rank*. Four 96 GB cards
+give ~384 GB total, but you also need KV cache, CUDA graphs, activations and reserve. With no
+NVLink the only sane offload path is PCIe to pinned host RAM (UVA). The expert balance decides
+what stays resident.
+
+## What is UVA?
+Unified Virtual Addressing: the GPU can read pinned host memory directly over PCIe without an
+explicit copy kernel. `run-tp4-uva.sh` launches vLLM with `--offload-backend uva`. Cold experts
+are UVA-resident; hot experts are real device memory.
+
+## Why is my GPU memory bandwidth not the bottleneck?
+It often is not: cold hits are PCIe-bound (this host: PCIe 4.0 slots, ~25 GB/s per card). The
+planner minimises cold hits; dynamic mode pushes the hot hit-rate up further. Watch the
+`hot/cold hit-rate` log line.
+
+## GLM-5.3-Flash does not start on vLLM — what is wrong?
+**Known blocker.** `glm5_next` uses rope-free MLA (`qk_rope_head_dim=0`) and vanilla vLLM fails
+on SM120 (RTX PRO 6000): `assert "pe_dim must be 64 for fp8_ds_mla"` (vLLM issues #53963,
+#55773). Fix candidates PR #55277 / #55778 / FlashInfer #4802 are not merged upstream yet.
+The recipe documents the blocker honestly; the balance math is ready and tested — the launch
+will work as soon as upstream lands the fix.
+
+## Do I need NVLink?
+No. All four recipes are designed for PCIe-only TP4. NUMA-aware placement (`HOTSPLIT_NUMA_POLICY`
+= `preferred` / `bind`) helps keep host memory local to the GPU's PCIe root complex.
+
+## Static or dynamic?
+- Static: predictable, zero runtime overhead, from your traffic histogram.
+- Dynamic (default): adapts to live traffic, tiny cost per swap, better hit-rate over time.
+  Measurable: `hot/cold hit-rate` per update.
+
+## Is the API exposed?
+By default `BIND=127.0.0.1` (loopback only). For LAN serving set `BIND=0.0.0.0` **and**
+`API_KEY` — the launchers refuse a non-loopback bind without a key (`ALLOW_NO_AUTH=1` is only
+accepted on loopback).
+
+## How do I know it actually works after launch?
+`scripts/check-hotsplit-tp4.sh <container> <dynamic|static>` — every rank must report
+`dynamic_hook=ACTIVE` (dynamic) and `hotsplit done`. Then smoke-test `/v1/chat/completions`.
+Full measurement procedures (TTFT/TPOT, PCIe traffic, race checks under compute-sanitizer):
+see the recipe's `RUNNING.md`.
+
+## Can I contribute?
+Yes — see [CONTRIBUTING.md](https://github.com/sikkatu/recipes/blob/main/CONTRIBUTING.md).
+The contract: numbers need provenance, hardware is what the machine reports, patches carry
+sha256, and known limits are listed. Issues and PRs welcome.
