@@ -2,73 +2,140 @@
 
 > [English](Quick-Start) | [Русский](Quick-Start.ru) | **中文**
 
-从裸机到可用端点。预算：约 1 小时（含下载模型）。
+从全新的 **Debian 12** 机器到可用的服务端点。**先读三个必填参数** —— 启动脚本缺少它们会
+拒绝启动，这是有意设计。
 
-## 0. 你需要什么
-- 4× NVIDIA RTX PRO 6000（96 GB GDDR7），无需 NVLink
-- 带 4 个 PCIe 插槽的主机（本文数字基于 PCIe 4.0 插槽 + DDR4，与作者一致）
-- ≥ 1 TB 内存（冷门专家库驻留在主机内存），≥ 2 TB NVMe 存模型 + 容器
-- Ubuntu 22.04/24.04，带 NVIDIA Container Toolkit 的 Docker
-- `nvidia-smi` 能看到全部四块卡
+> **目标操作系统：Debian 12 (bookworm)。** 命令同样适用于 Ubuntu 22.04/24.04（`apt`）。
 
-## 1. 获取配方仓库
-```bash
-git clone https://github.com/sikkatu/recipes.git
-cd recipes
-```
+## 启动脚本非有不可的三样东西
 
-## 2. 选择模型配方
-| 配方 | 模型 | 说明 |
+| 参数 | 为什么 | 怎么获得 |
 |---|---|---|
-| `recipes/rtx-pro-6000/mimo-v2.6-pro-hotsplit` | MiMo-V2.6-Pro | 参考配方，参数文档最全 |
-| `recipes/rtx-pro-6000/deepseek-v4.1-flash-hotsplit` | DeepSeek-V4.1-Flash | 40 层 × 384 专家，top-6 |
-| `recipes/rtx-pro-6000/glm-5.3-hotsplit` | GLM-5.3 | 75 层 × 256 专家，top-8 |
-| `recipes/rtx-pro-6000/glm-5.3-flash-hotsplit` | GLM-5.3-Flash | ⚠ 见 [FAQ](FAQ.zh) —— 在原版 vLLM 上被阻塞（SM120） |
+| `IMAGE` | 必须以 **sha256 digest** 固定 —— 浮动标签被拒绝 | 步骤 3 |
+| `MODEL_REVISION` | 模型**按 id**下载时必需（本地目录不需要） | 模型的 commit SHA |
+| `API_KEY` | **即使 `127.0.0.1` 也必需** —— 只有 `ALLOW_NO_AUTH=1` 可跳过，且仅限回环 | `openssl rand -hex 24` |
 
-下载模型权重（safetensors）到例如 `/models/<ModelName>`。
+## 0. 检查机器
 
-## 3. 运行预检
-每个配方都带 `scripts/preflight-tp4.sh`。它在任何重负载开始前检查 GPU、驱动、
-空闲显存、NUMA 布局、主机内存下限：
+- 4× NVIDIA RTX PRO 6000（96 GB GDDR7），`nvidia-smi` 能看到全部四块
+- ≥ 1 TB 内存（冷库驻留在主机内存），≥ 2 TB NVMe 存模型 + 容器
+- Debian 12，root 或 sudo
+
+## 1. 安装 Docker + NVIDIA Container Toolkit
+
 ```bash
-cd recipes/rtx-pro-6000/mimo-v2.6-pro-hotsplit
-bash scripts/preflight-tp4.sh
-```
-按它的提示修复问题。
+# Docker (Debian 12)
+sudo apt-get update && sudo apt-get install -y ca-certificates curl gnupg
+sudo install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/debian/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
+  https://download.docker.com/linux/debian $(. /etc/os-release && echo $VERSION_CODENAME) stable" | \
+  sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update && sudo apt-get install -y docker-ce docker-ce-cli containerd.io
 
-## 4. 计算专家均衡
-热门/冷门切分是根据你的路由直方图计算的：
+# NVIDIA Container Toolkit
+curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | \
+  sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+curl -fsSL https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list | \
+  sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' | \
+  sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list > /dev/null
+sudo apt-get update && sudo apt-get install -y nvidia-container-toolkit
+sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart docker
+
+# 验证：容器内必须打印 GPU 信息
+docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
+```
+
+## 2. 获取配方仓库
+
 ```bash
-bash scripts/balance.sh            # 写出 balance.json + 各 rank 的热门集
+git clone https://github.com/sikkatu/recipes.git ~/recipes
+cd ~/recipes/rtx-pro-6000/mimo-v2.6-pro-hotsplit
 ```
-或者直接用附带的 `expert_hist_mix.json` 做首次运行。
 
-## 5. 启动
+后续所有命令都在**这个**目录执行 —— 不用反复猜 `cd` 路径。
+
+## 3. 固定容器镜像（必填）
+
+启动脚本拒绝浮动标签。解析一次 digest，处处使用：
+
+```bash
+export IMAGE="vllm/vllm-openai:v0.10.1"   # 用配方 README 指定的标签
+docker pull "$IMAGE"
+export IMAGE="$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")"
+echo "$IMAGE"   # 必须以 @sha256:<digest> 结尾
+```
+
+## 4. 下载模型（固定版本）
+
+用本地目录（不需要 `MODEL_REVISION`）：
+
 ```bash
 export MODEL_DIR=/models/MiMo-V2.6-Pro-MOPD
-export API_KEY=$(openssl rand -hex 24)   # 非回环绑定必须
-bash scripts/run-tp4-hotsplit.sh
+sudo mkdir -p "$MODEL_DIR"
+# 下载 safetensors + config.json + tokenizer 到 $MODEL_DIR，然后验证：
+ls "$MODEL_DIR"/model*.safetensors "$MODEL_DIR"/config.json
 ```
-关键环境变量（全部见 `tp4.env.example`）：
-- `HOTSPLIT_HOT_GIB` —— 每 rank 的热门预算（如 52 GiB）；留空 = 整个专家库驻显存
-- `HOTSPLIT_DYNAMIC=1` —— 运行时自适应热门集（启动脚本默认开启）
-- `BIND` —— 默认 `127.0.0.1`；`BIND=0.0.0.0` + `API_KEY` 对局域网提供服务
 
-## 6. 验证
+或按 id 下载 —— 此时 `MODEL_REVISION`（40 字符 commit SHA）**必需**：
+
 ```bash
+export MODEL_ID="XiaomiMiMo/MiMo-V2.6-Pro-MOPD"
+export MODEL_REVISION="$(curl -s "https://huggingface.co/api/models/$MODEL_ID" | \
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')"
+echo "$MODEL_REVISION"
+```
+
+## 5. 生成 API 密钥（必填）
+
+```bash
+export API_KEY="$(openssl rand -hex 24)"
+```
+
+纯回环调试可以用 `ALLOW_NO_AUTH=1 BIND=127.0.0.1` 代替 —— 其他任何绑定都必须有密钥。
+
+## 6. 首次运行 —— 安全基线（原版 vLLM + UVA）
+
+从未改动的基线和**小**上下文开始：
+
+```bash
+export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=96
+bash scripts/run-tp4-uva.sh
+bash scripts/check-tp4-api.sh   # 等待 /v1/models，发送一次 chat 请求
+```
+
+基线健康后才试 hotsplit（**尚未在目标 4-GPU 主机上验证**）：
+
+```bash
+bash scripts/rollback.sh
+export HOTSPLIT_DYNAMIC=0          # 先 static
+bash scripts/run-tp4-hotsplit.sh
+bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit static
+```
+
+然后是 dynamic 实验（单独一次运行）：
+
+```bash
+bash scripts/rollback.sh && HOTSPLIT_DYNAMIC=1 bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic
 ```
-四个 rank 都必须报告 `dynamic_hook=ACTIVE`（dynamic 模式）和 `hotsplit done`。
-快速冒烟测试：
-```bash
-curl -s http://127.0.0.1:8000/v1/models -H "Authorization: Bearer $API_KEY"
-curl -s http://127.0.0.1:8000/v1/chat/completions -H "Authorization: Bearer $API_KEY" \
-  -d '{"model":"MiMo-V2.6-Pro","messages":[{"role":"user","content":"你好"}],"max_tokens":32}'
-```
 
-## 7. 像专家一样读日志
-- `hotsplit plan [rank n/4]` —— 专家均衡已应用
-- `hotsplit dynamic update #k` —— 热门集换入换出；`hot/cold hit-rate` 行显示效果
-- `hotsplit done [rank n/4]` —— 该 rank 就绪
+## 7. 怎么读检查脚本
 
-排障、测量流程（TTFT/TPOT、PCIe 流量、竞态检查）：见配方的 `RUNNING.md` 和 [FAQ](FAQ.zh)。
+- `check-hotsplit-tp4.sh <container> static` —— 所有 rank 期望 `dynamic_hook=INACTIVE`；
+  某个 rank 缺 `hotsplit done` 就是 FAIL。
+- `check-hotsplit-tp4.sh <container> dynamic` —— **每个** rank 期望 `dynamic_hook=ACTIVE`。
+  真实流量后 `hotsplit dynamic update` 计数必须非零；生成之前计数为零是正常的 —— 它
+  什么也证明不了。
+
+## 已知的坑（来自真实评审）
+
+- **热门预算**（`HOTSPLIT_HOT_GIB`）是每 rank 的。留空 = “使用原版放置所用的 GPU 常驻
+  专家字节数”，**不是** “装下整个专家库” —— 整个库装不进一张卡。算术见
+  [模型与几何结构](Models-and-Geometry.zh)。
+- **`HOTSPLIT_VRAM_RESERVE_GIB=2` 是下限，不是承诺。** 长上下文和高并发需要更多 ——
+  用配方 `RUNNING.md` 的流程实测。
+- 模型补丁（`PATCH_MODEL_FILES=1`）启动前按 `patches/MANIFEST.sha256` 验证 ——
+  不要直接改补丁文件。
+
+完整测量流程：配方的 `RUNNING.md` 和 [FAQ](FAQ.zh)。

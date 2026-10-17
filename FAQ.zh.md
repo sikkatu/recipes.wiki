@@ -34,6 +34,13 @@
 - Dynamic（默认）：适应实时流量，换入换出代价极小，命中率随时间提升。
   可测量：每次更新的 `hot/cold hit-rate`。
 
+## 为什么启动脚本拒绝启动（IMAGE / MODEL_REVISION / API_KEY）？
+这是有意设计。三个参数必填：
+- **`IMAGE`** 必须以 `@sha256:<digest>` 固定 —— 浮动标签被拒绝。
+- **`MODEL_REVISION`**（40 字符 commit SHA）在按 id 下载模型时必需。
+- **`API_KEY`** **即使 `127.0.0.1` 也必需** —— 只有 `ALLOW_NO_AUTH=1` 可跳过，且仅限回环。
+启动脚本不会“凑合”启动配错的服务器。见[快速上手](Quick-Start.zh)。
+
 ## API 会暴露到外网吗？
 默认 `BIND=127.0.0.1`（仅回环）。要对局域网提供服务，请设 `BIND=0.0.0.0`
 **并且**设置 `API_KEY` —— 启动脚本拒绝没有密钥的非回环绑定（`ALLOW_NO_AUTH=1`

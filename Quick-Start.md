@@ -2,74 +2,141 @@
 
 > [English](Home) | [Русский](Quick-Start.ru) | [中文](Quick-Start.zh)
 
-From a fresh workstation to a serving endpoint. Budget: ~1 hour including model download.
+From a fresh **Debian 12** machine to a serving endpoint. **Read the three mandatory parameters first** —
+the launcher refuses to start without them, and that is by design.
 
-## 0. What you need
-- 4× NVIDIA RTX PRO 6000 (96 GB GDDR7), no NVLink required
-- host with 4 PCIe slots (this guide's numbers assume PCIe 4.0 slots + DDR4, like the author's)
-- ≥ 1 TB RAM (cold expert banks live in host memory), ≥ 2 TB NVMe for models + container
-- Ubuntu 22.04/24.04, Docker with NVIDIA Container Toolkit
-- `nvidia-smi` shows all four cards
+> **Target OS: Debian 12 (bookworm).** Commands also work on Ubuntu 22.04/24.04 with `apt`.
 
-## 1. Get the recipes
-```bash
-git clone https://github.com/sikkatu/recipes.git
-cd recipes
-```
+## The three things the launcher will not start without
 
-## 2. Choose a model recipe
-| Recipe | Model | Notes |
+| Parameter | Why | How to get it |
 |---|---|---|
-| `recipes/rtx-pro-6000/mimo-v2.6-pro-hotsplit` | MiMo-V2.6-Pro | the reference recipe, most knobs documented |
-| `recipes/rtx-pro-6000/deepseek-v4.1-flash-hotsplit` | DeepSeek-V4.1-Flash | 40 layers × 384 experts, top-6 |
-| `recipes/rtx-pro-6000/glm-5.3-hotsplit` | GLM-5.3 | 75 layers × 256 experts, top-8 |
-| `recipes/rtx-pro-6000/glm-5.3-flash-hotsplit` | GLM-5.3-Flash | ⚠ see [FAQ](FAQ) — blocked on vanilla vLLM (SM120) |
+| `IMAGE` | Must be pinned by **sha256 digest** — floating tags are refused | step 3 |
+| `MODEL_REVISION` | Required when the model is fetched **by id** (not from a local dir) | the model's commit SHA |
+| `API_KEY` | Required **even on `127.0.0.1`** — only `ALLOW_NO_AUTH=1` skips it, and only on loopback | `openssl rand -hex 24` |
 
-Download the model weights (safetensors) to e.g. `/models/<ModelName>`.
+## 0. Check the machine
 
-## 3. Run the preflight
-Every recipe ships `scripts/preflight-tp4.sh`. It checks GPUs, driver, free VRAM, NUMA layout,
-host RAM floor — before anything heavy starts:
+- 4× NVIDIA RTX PRO 6000 (96 GB GDDR7), `nvidia-smi` shows all four
+- ≥ 1 TB RAM (cold expert banks live in host memory), ≥ 2 TB NVMe for model + container
+- Debian 12, root or sudo
+
+## 1. Install Docker + NVIDIA Container Toolkit
+
 ```bash
-cd recipes/rtx-pro-6000/mimo-v2.6-pro-hotsplit
-bash scripts/preflight-tp4.sh
-```
-Fix anything it flags.
+# Docker (Debian 12)
+sudo apt-get update && sudo apt-get install -y ca-certificates curl gnupg
+sudo install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/debian/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
+  https://download.docker.com/linux/debian $(. /etc/os-release && echo $VERSION_CODENAME) stable" | \
+  sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update && sudo apt-get install -y docker-ce docker-ce-cli containerd.io
 
-## 4. Compute the expert balance
-The hot/cold split is computed from your routing histogram:
+# NVIDIA Container Toolkit
+curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | \
+  sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+curl -fsSL https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list | \
+  sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' | \
+  sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list > /dev/null
+sudo apt-get update && sudo apt-get install -y nvidia-container-toolkit
+sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart docker
+
+# verify: must print GPU information inside a container
+docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
+```
+
+## 2. Get the recipes
+
 ```bash
-bash scripts/balance.sh            # writes balance.json + per-rank hot sets
+git clone https://github.com/sikkatu/recipes.git ~/recipes
+cd ~/recipes/rtx-pro-6000/mimo-v2.6-pro-hotsplit
 ```
-Or use the shipped `expert_hist_mix.json` for a first run.
 
-## 5. Launch
+All further commands run from **this** directory — no repeated `cd` guessing.
+
+## 3. Pin the container image (mandatory)
+
+The launcher refuses floating tags. Resolve the digest once and use it everywhere:
+
+```bash
+export IMAGE="vllm/vllm-openai:v0.10.1"   # use the tag your recipe README pins
+docker pull "$IMAGE"
+export IMAGE="$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")"
+echo "$IMAGE"   # must end in @sha256:<digest>
+```
+
+## 4. Download the model (pin it)
+
+From a local directory (no `MODEL_REVISION` needed):
+
 ```bash
 export MODEL_DIR=/models/MiMo-V2.6-Pro-MOPD
-export API_KEY=$(openssl rand -hex 24)   # required for non-loopback binds
-bash scripts/run-tp4-hotsplit.sh
+sudo mkdir -p "$MODEL_DIR"
+# download safetensors + config.json + tokenizer into $MODEL_DIR, then verify:
+ls "$MODEL_DIR"/model*.safetensors "$MODEL_DIR"/config.json
 ```
-Key environment knobs (see `tp4.env.example` for all):
-- `HOTSPLIT_HOT_GIB` — per-rank hot budget (e.g. 52 GiB); leave empty to fit the whole bank
-- `HOTSPLIT_DYNAMIC=1` — adaptive hot set at runtime (default in the launcher)
-- `BIND` — default `127.0.0.1`; set `BIND=0.0.0.0` + `API_KEY` to serve on LAN
 
-## 6. Verify
+Or fetch by id — then `MODEL_REVISION` (a 40-char commit SHA) **is required**:
+
 ```bash
+export MODEL_ID="XiaomiMiMo/MiMo-V2.6-Pro-MOPD"
+export MODEL_REVISION="$(curl -s "https://huggingface.co/api/models/$MODEL_ID" | \
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')"
+echo "$MODEL_REVISION"
+```
+
+## 5. Generate an API key (mandatory)
+
+```bash
+export API_KEY="$(openssl rand -hex 24)"
+```
+
+For loopback-only debug you may instead run with `ALLOW_NO_AUTH=1 BIND=127.0.0.1` — but a key is
+required for every other bind.
+
+## 6. First run — safe baseline (stock vLLM + UVA)
+
+Start with the unchanged baseline and a **small** context:
+
+```bash
+export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=96
+bash scripts/run-tp4-uva.sh
+bash scripts/check-tp4-api.sh   # waits for /v1/models, sends one chat request
+```
+
+Only when the baseline is healthy, try hotsplit (it is **not verified on a 4-GPU target host yet**):
+
+```bash
+bash scripts/rollback.sh
+export HOTSPLIT_DYNAMIC=0          # static first
+bash scripts/run-tp4-hotsplit.sh
+bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit static
+```
+
+Then the dynamic experiment (separate run):
+
+```bash
+bash scripts/rollback.sh && HOTSPLIT_DYNAMIC=1 bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic
 ```
-All four ranks must report `dynamic_hook=ACTIVE` (dynamic mode) and `hotsplit done`.
-A quick smoke test:
-```bash
-curl -s http://127.0.0.1:8000/v1/models -H "Authorization: Bearer $API_KEY"
-curl -s http://127.0.0.1:8000/v1/chat/completions -H "Authorization: Bearer $API_KEY" \
-  -d '{"model":"MiMo-V2.6-Pro","messages":[{"role":"user","content":"hello"}],"max_tokens":32}'
-```
 
-## 7. Read the logs like a pro
-- `hotsplit plan [rank n/4]` — the expert balance applied
-- `hotsplit dynamic update #k` — runtime hot-set swaps; `hot/cold hit-rate` line shows effectiveness
-- `hotsplit done [rank n/4]` — that rank is ready
+## 7. How to read the check script
 
-Troubleshooting, measurement procedures (TTFT/TPOT, PCIe traffic, race checks): see the recipe's
-`RUNNING.md` and the [FAQ](FAQ).
+- `check-hotsplit-tp4.sh <container> static` — expects `dynamic_hook=INACTIVE` on all ranks; a
+  missing `hotsplit done` per rank is a FAIL.
+- `check-hotsplit-tp4.sh <container> dynamic` — expects `dynamic_hook=ACTIVE` on **every** rank.
+  After real traffic the `hotsplit dynamic update` count must be non-zero; before generation a
+  zero count is normal — it proves nothing either way.
+
+## Known sharp edges (from real review)
+
+- **Hot budget** (`HOTSPLIT_HOT_GIB`) is per rank. Empty = "use the GPU-resident expert bytes the
+  stock placement used", **not** "fit the whole bank" — a whole bank does not fit on one card.
+  See [Models & Geometry](Models-and-Geometry) for the arithmetic.
+- **`HOTSPLIT_VRAM_RESERVE_GIB=2` is a floor, not a promise.** Long contexts and concurrency need
+  more — measure with the recipe's `RUNNING.md` procedures.
+- The model patch (`PATCH_MODEL_FILES=1`) is verified against `patches/MANIFEST.sha256` before
+  launch — do not edit patch files in place.
+
+Full measurement procedures: the recipe's `RUNNING.md` and the [FAQ](FAQ).

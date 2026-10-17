@@ -34,6 +34,13 @@ No. All four recipes are designed for PCIe-only TP4. NUMA-aware placement (`HOTS
 - Dynamic (default): adapts to live traffic, tiny cost per swap, better hit-rate over time.
   Measurable: `hot/cold hit-rate` per update.
 
+## Why does the launcher refuse to start (IMAGE / MODEL_REVISION / API_KEY)?
+By design. Three parameters are mandatory:
+- **`IMAGE`** must be pinned by `@sha256:<digest>` — floating tags are refused.
+- **`MODEL_REVISION`** (40-char commit SHA) is required when the model is fetched by id.
+- **`API_KEY`** is required **even on `127.0.0.1`** — only `ALLOW_NO_AUTH=1` skips it, and only on loopback.
+The launcher will not "best effort" a misconfigured server. See the [Quick Start](Quick-Start).
+
 ## Is the API exposed?
 By default `BIND=127.0.0.1` (loopback only). For LAN serving set `BIND=0.0.0.0` **and**
 `API_KEY` — the launchers refuse a non-loopback bind without a key (`ALLOW_NO_AUTH=1` is only

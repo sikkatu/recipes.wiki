@@ -17,8 +17,9 @@
 
 ## 热门集如何选出
 一个共享规划器（`patches/hotsplit_plan.py`，纯 numpy，单元测试覆盖）完成全部工作：
-1. **路由直方图** —— 每个专家被路由到的次数（来自 `balance.sh` 的样本流量，
-   或 `expert_hist_mix.json`）。
+1. **路由直方图** —— 每个专家被路由到的次数（来自 `balance.sh` 的样本流量 ——
+   DeepSeek/GLM 配方自带；MiMo 配方改为自带参考 `expert_hist_mix.json`，请用
+   `patches/hotsplit_rerank.py` 按你的流量重新排序）。
 2. **贪心热门集** —— 按*路由占比 ÷ 字节数*（热门度 ÷ 大小）排序专家，
    填满每 rank 预算 `HOTSPLIT_HOT_GIB`。
 3. **校验** —— NaN/负数/专家数不匹配会报错；预算溢出会报错。
@@ -39,7 +40,7 @@
 ## 参数一览
 | 参数 | 含义 | 默认值 |
 |---|---|---|
-| `HOTSPLIT_HOT_GIB` | 每 rank 热门预算（GiB） | 整个库 |
+| `HOTSPLIT_HOT_GIB` | 每 rank 热门预算（GiB） | 留空 = 原版放置的 GPU 常驻专家字节（不是整个库） |
 | `HOTSPLIT_DYNAMIC` | 运行时自适应 | 1 |
 | `HOTSPLIT_DYN_STEPS` | 两次换入换出之间的步数 | 2000 |
 | `HOTSPLIT_DYN_MAX_SWAPS` | 每层每次更新的换入换出数 | 2 |

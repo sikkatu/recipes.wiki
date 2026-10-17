@@ -18,7 +18,8 @@ hot set covers the vast majority of routed tokens — so the *average* stays fas
 ## How the hot set is chosen
 One shared planner (`patches/hotsplit_plan.py`, numpy-only, unit-tested) does the work:
 1. **Routing histogram** — counts of how often each expert is routed (from `balance.sh` on
-   sample traffic, or `expert_hist_mix.json`).
+   sample traffic — shipped with the DeepSeek/GLM recipes; the MiMo recipe ships a reference
+   `expert_hist_mix.json` instead — re-rank it for your traffic with `patches/hotsplit_rerank.py`).
 2. **Greedy hot set** — sort experts by *routing share per byte* (popularity ÷ size) and fill
    the per-rank budget `HOTSPLIT_HOT_GIB`.
 3. **Validation** — NaN/negative/mismatched expert counts raise; budget overflow raises.
@@ -40,7 +41,7 @@ line — the number that proves the mode is earning its keep.
 ## The knobs
 | Knob | Meaning | Default |
 |---|---|---|
-| `HOTSPLIT_HOT_GIB` | per-rank hot budget (GiB) | full bank |
+| `HOTSPLIT_HOT_GIB` | per-rank hot budget (GiB) | empty = stock GPU-resident expert bytes (NOT the full bank) |
 | `HOTSPLIT_DYNAMIC` | runtime adaptation | 1 |
 | `HOTSPLIT_DYN_STEPS` | steps between swaps | 2000 |
 | `HOTSPLIT_DYN_MAX_SWAPS` | swaps per layer per update | 2 |
