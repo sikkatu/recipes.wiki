@@ -129,6 +129,24 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic
   After real traffic the `hotsplit dynamic update` count must be non-zero; before generation a
   zero count is normal — it proves nothing either way.
 
+## Day-to-day commands (`scripts/manage.sh`)
+
+After the first successful launch you do not need to remember docker flags and env variables:
+
+```bash
+./manage.sh status      # containers, GPUs, API reachability — one screen
+./manage.sh logs        # follow the server log
+./manage.sh stop        # stop and remove the server container
+./manage.sh start       # start again (HOTSPLIT_DYNAMIC from env or tp4.env)
+./manage.sh restart     # stop + start, picks up a changed tp4.env
+./manage.sh update      # git pull + restart
+./manage.sh rollback    # container-level rollback (optionally start the UVA baseline)
+./manage.sh check       # hotsplit verification, mode follows HOTSPLIT_DYNAMIC
+```
+
+`manage.sh` is a thin wrapper over the recipe launchers — it sources `./tp4.env` if you created one
+(copy `tp4.env.example`), and environment values you already exported win over the file.
+
 ## Known sharp edges (from real review)
 
 - **Hot budget** (`HOTSPLIT_HOT_GIB`) is per rank. Empty = "use the GPU-resident expert bytes the

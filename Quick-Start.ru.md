@@ -129,6 +129,24 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic
   rank. После реального трафика счётчик `hotsplit dynamic update` должен быть ненулевым; до
   генерации нулевой счётчик нормален — он ничего не доказывает.
 
+## Повседневные команды (`scripts/manage.sh`)
+
+После первого успешного запуска не нужно помнить docker-флаги и переменные окружения:
+
+```bash
+./manage.sh status      # контейнеры, GPU, доступность API — одним экраном
+./manage.sh logs        # следить за логом сервера
+./manage.sh stop        # остановить и удалить контейнер
+./manage.sh start       # запустить снова (HOTSPLIT_DYNAMIC из env или tp4.env)
+./manage.sh restart     # stop + start, подхватывает изменённый tp4.env
+./manage.sh update      # git pull + перезапуск
+./manage.sh rollback    # откат на уровне контейнера (опционально запуск UVA baseline)
+./manage.sh check       # проверка hotsplit, режим следует HOTSPLIT_DYNAMIC
+```
+
+`manage.sh` — тонкая обёртка над лаунчерами рецепта: подхватывает `./tp4.env` (скопируйте
+`tp4.env.example`), а уже экспортированные переменные окружения имеют приоритет над файлом.
+
 ## Известные острые углы (из реального ревью)
 
 - **Hot-бюджет** (`HOTSPLIT_HOT_GIB`) — на rank. Пустое значение = «использовать объём

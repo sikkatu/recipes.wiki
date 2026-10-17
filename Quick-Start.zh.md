@@ -128,6 +128,24 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic
   真实流量后 `hotsplit dynamic update` 计数必须非零；生成之前计数为零是正常的 —— 它
   什么也证明不了。
 
+## 日常命令（`scripts/manage.sh`）
+
+首次成功启动后，不必再记 docker 参数和环境变量：
+
+```bash
+./manage.sh status      # 容器、GPU、API 可达性 —— 一屏看清
+./manage.sh logs        # 跟随服务器日志
+./manage.sh stop        # 停止并删除服务器容器
+./manage.sh start       # 再次启动（HOTSPLIT_DYNAMIC 取自 env 或 tp4.env）
+./manage.sh restart     # stop + start，采纳修改后的 tp4.env
+./manage.sh update      # git pull + 重启
+./manage.sh rollback    # 容器级回退（可选启动 UVA 基线）
+./manage.sh check       # hotsplit 验证，模式跟随 HOTSPLIT_DYNAMIC
+```
+
+`manage.sh` 是配方启动脚本的薄封装 —— 如果你创建了 `./tp4.env`（复制 `tp4.env.example`）它会
+加载，而已导出的环境变量优先于文件。
+
 ## 已知的坑（来自真实评审）
 
 - **热门预算**（`HOTSPLIT_HOT_GIB`）是每 rank 的。留空 = “使用原版放置所用的 GPU 常驻
