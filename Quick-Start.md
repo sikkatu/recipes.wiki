@@ -66,25 +66,84 @@ export IMAGE="$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")"
 echo "$IMAGE"   # must end in @sha256:<digest>
 ```
 
-## 4. Download the model (pin it)
+## 4. Get the model
 
-From a local directory (no `MODEL_REVISION` needed):
+> **Run these commands on the Linux host (the machine with the four GPUs), NOT inside a docker
+> container.** The model directory is a host path that the launcher later mounts read-only.
+
+Two terms, two different things:
+
+| Name | What it is | Example |
+|---|---|---|
+| `MODEL_ID` | the model's address on Hugging Face | `XiaomiMiMo/MiMo-V2.6-Pro-MOPD` |
+| `MODEL_DIR` | a local directory on this host holding the downloaded files | `/models/MiMo-V2.6-Pro-MOPD` |
+| `MODEL_REVISION` | the exact commit SHA of the model version — used for **both** download and launch | `f3a9...` (40 hex chars) |
+
+`MODEL_REVISION` identifies the version. Getting the SHA does **not** download the model; the
+download step below does. Use the same SHA when you launch, so the server runs exactly the
+files you verified.
+
+### Option A — download the whole model repo to a local directory (recommended)
 
 ```bash
-export MODEL_DIR=/models/MiMo-V2.6-Pro-MOPD
-sudo mkdir -p "$MODEL_DIR"
-# download safetensors + config.json + tokenizer into $MODEL_DIR, then verify:
-ls "$MODEL_DIR"/model*.safetensors "$MODEL_DIR"/config.json
-```
+# 1. install the Hugging Face CLI in its own venv (not the system Python)
+python3 -m venv "$HOME/.venvs/hf-download"
+source "$HOME/.venvs/hf-download/bin/activate"
+python -m pip install --upgrade huggingface_hub
 
-Or fetch by id — then `MODEL_REVISION` (a 40-char commit SHA) **is required**:
-
-```bash
+# 2. model id and target directory
 export MODEL_ID="XiaomiMiMo/MiMo-V2.6-Pro-MOPD"
-export MODEL_REVISION="$(curl -s "https://huggingface.co/api/models/$MODEL_ID" | \
-  python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')"
-echo "$MODEL_REVISION"
+export MODEL_DIR="/models/MiMo-V2.6-Pro-MOPD"
+
+# 3. create the directory and let the current user write to it
+sudo mkdir -p "$MODEL_DIR"
+sudo chown "$USER:$(id -gn)" "$MODEL_DIR"
+
+# 4. resolve the exact commit SHA of the current model version
+export MODEL_REVISION="$(
+  curl -fsSL "https://huggingface.co/api/models/$MODEL_ID" |
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])'
+)"
+if ! [[ "$MODEL_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "ERROR: could not obtain a valid model revision SHA" >&2
+  exit 1
+fi
+echo "Model:     $MODEL_ID"
+echo "Revision:  $MODEL_REVISION"
+echo "Directory: $MODEL_DIR"
+
+# 5. check disk space BEFORE downloading (these models are hundreds of GB)
+df -h "$(dirname "$MODEL_DIR")"
+
+# 6. download the entire model repository at that exact revision
+hf download "$MODEL_ID" \
+  --revision "$MODEL_REVISION" \
+  --local-dir "$MODEL_DIR"
+
+# 7. verify the download left the required files
+test -s "$MODEL_DIR/config.json" || { echo "ERROR: config.json missing" >&2; exit 1; }
+find "$MODEL_DIR" -maxdepth 1 -type f -name '*.safetensors' -print -quit | grep -q . \
+  || { echo "ERROR: no safetensors files found" >&2; exit 1; }
+echo "Download completed:"
+ls -lah "$MODEL_DIR"
 ```
+
+`hf download` with no file list downloads the **whole** repo (weights, `config.json`, tokenizer,
+index) — better than picking files by hand and forgetting one. If the model needs authentication,
+run `hf auth login` first. Public models need no login.
+
+These checks confirm `config.json` and at least one weight file exist; they do **not** verify every
+file byte-for-byte. For a full integrity check, additionally verify the weight index
+(`*.index.json`), every shard it lists, and the tokenizer files.
+
+### Option B — let the launcher download into the Hugging Face cache
+
+The launcher can also fetch by `MODEL_ID` into the default HF cache (`~/.cache/huggingface`),
+but then `MODEL_REVISION` (a 40-hex SHA) is **mandatory** — the launcher refuses a branch name.
+Get the SHA the same way (step 4 above), export `MODEL_ID` and `MODEL_REVISION` instead of
+`MODEL_DIR`, and start the server. The cached files live under
+`~/.cache/huggingface/hub/models--<org>--<name>/snapshots/<SHA>/` — that snapshot directory is
+what the server loads. Note the cache is **not** wiped by rollback (see `manage.sh clean-cache`).
 
 ## 5. Generate an API key (mandatory)
 

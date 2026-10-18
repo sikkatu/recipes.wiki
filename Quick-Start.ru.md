@@ -66,25 +66,83 @@ export IMAGE="$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")"
 echo "$IMAGE"   # должен заканчиваться на @sha256:<digest>
 ```
 
-## 4. Скачать модель (закрепить)
+## 4. Скачать модель
 
-Из локальной папки (`MODEL_REVISION` не нужен):
+> **Выполняйте эти команды на Linux-хосте (машине с четырьмя GPU), а НЕ внутри docker-контейнера.**
+> Каталог модели — это путь хоста, который лаунчер затем монтирует только на чтение.
+
+Два имени — две разные вещи:
+
+| Имя | Что это | Пример |
+|---|---|---|
+| `MODEL_ID` | адрес модели на Hugging Face | `XiaomiMiMo/MiMo-V2.6-Pro-MOPD` |
+| `MODEL_DIR` | локальный каталог на хосте со скачанными файлами | `/models/MiMo-V2.6-Pro-MOPD` |
+| `MODEL_REVISION` | точный commit SHA версии модели — используется **и при скачивании, и при запуске** | `f3a9...` (40 hex-символов) |
+
+`MODEL_REVISION` — это версия. Получение SHA **не скачивает** модель; скачивает шаг ниже.
+Используйте один и тот же SHA при запуске — сервер получит ровно те файлы, которые вы проверили.
+
+### Вариант A — скачать весь репозиторий модели в локальный каталог (рекомендуется)
 
 ```bash
-export MODEL_DIR=/models/MiMo-V2.6-Pro-MOPD
-sudo mkdir -p "$MODEL_DIR"
-# скачайте safetensors + config.json + tokenizer в $MODEL_DIR, затем проверьте:
-ls "$MODEL_DIR"/model*.safetensors "$MODEL_DIR"/config.json
-```
+# 1. установить CLI Hugging Face в отдельное Python-окружение (не системное)
+python3 -m venv "$HOME/.venvs/hf-download"
+source "$HOME/.venvs/hf-download/bin/activate"
+python -m pip install --upgrade huggingface_hub
 
-Или загрузка по id — тогда `MODEL_REVISION` (40-символьный commit SHA) **обязателен**:
-
-```bash
+# 2. модель и каталог для хранения
 export MODEL_ID="XiaomiMiMo/MiMo-V2.6-Pro-MOPD"
-export MODEL_REVISION="$(curl -s "https://huggingface.co/api/models/$MODEL_ID" | \
-  python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')"
-echo "$MODEL_REVISION"
+export MODEL_DIR="/models/MiMo-V2.6-Pro-MOPD"
+
+# 3. создать каталог и разрешить текущему пользователю запись
+sudo mkdir -p "$MODEL_DIR"
+sudo chown "$USER:$(id -gn)" "$MODEL_DIR"
+
+# 4. получить точный SHA текущей версии модели
+export MODEL_REVISION="$(
+  curl -fsSL "https://huggingface.co/api/models/$MODEL_ID" |
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])'
+)"
+if ! [[ "$MODEL_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "ERROR: не удалось получить корректный SHA ревизии модели" >&2
+  exit 1
+fi
+echo "Модель:    $MODEL_ID"
+echo "Ревизия:   $MODEL_REVISION"
+echo "Каталог:   $MODEL_DIR"
+
+# 5. проверить место на диске ДО скачивания (модели — сотни ГБ)
+df -h "$(dirname "$MODEL_DIR")"
+
+# 6. скачать весь репозиторий модели по этой точной ревизии
+hf download "$MODEL_ID" \
+  --revision "$MODEL_REVISION" \
+  --local-dir "$MODEL_DIR"
+
+# 7. проверить, что загрузка оставила необходимые файлы
+test -s "$MODEL_DIR/config.json" || { echo "ERROR: нет config.json" >&2; exit 1; }
+find "$MODEL_DIR" -maxdepth 1 -type f -name '*.safetensors' -print -quit | grep -q . \
+  || { echo "ERROR: не найдены файлы safetensors" >&2; exit 1; }
+echo "Загрузка завершена:"
+ls -lah "$MODEL_DIR"
 ```
+
+`hf download` без перечисления файлов скачивает **весь** репозиторий (веса, `config.json`,
+токенизатор, индекс) — это надёжнее, чем выбирать файлы вручную и забыть один. Если модели нужна
+авторизация — сначала выполните `hf auth login`. Публичным моделям вход не нужен.
+
+Эти проверки подтверждают наличие `config.json` и хотя бы одного файла весов, но **не** проверяют
+целостность каждого файла побайтово. Для полноценной проверки дополнительно сверьте индекс весов
+(`*.index.json`), все перечисленные в нём shards и файлы токенизатора.
+
+### Вариант B — лаунчер сам скачает модель в Hugging Face cache
+
+Лаунчер также умеет загружать по `MODEL_ID` в стандартный HF-кэш (`~/.cache/huggingface`), но
+тогда `MODEL_REVISION` (40 hex-символов) **обязателен** — лаунчер отклоняет имя ветки. Получите
+SHA тем же способом (шаг 4 выше), экспортируйте `MODEL_ID` и `MODEL_REVISION` вместо `MODEL_DIR`
+и запустите сервер. Скачанные файлы окажутся в
+`~/.cache/huggingface/hub/models--<org>--<name>/snapshots/<SHA>/` — именно этот каталог сервер и
+загрузит. Обратите внимание: кэш **не** удаляется при откате (см. `manage.sh clean-cache`).
 
 ## 5. Сгенерировать API-ключ (обязательно)
 

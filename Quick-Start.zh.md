@@ -66,25 +66,82 @@ export IMAGE="$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")"
 echo "$IMAGE"   # 必须以 @sha256:<digest> 结尾
 ```
 
-## 4. 下载模型（固定版本）
+## 4. 获取模型
 
-用本地目录（不需要 `MODEL_REVISION`）：
+> **这些命令在 Linux 主机（带四块 GPU 的机器）上执行，不要在 docker 容器内执行。** 模型目录
+> 是主机路径，启动脚本之后会以只读方式挂载它。
+
+两个名称，两个不同的东西：
+
+| 名称 | 是什么 | 示例 |
+|---|---|---|
+| `MODEL_ID` | 模型在 Hugging Face 上的地址 | `XiaomiMiMo/MiMo-V2.6-Pro-MOPD` |
+| `MODEL_DIR` | 本机存放已下载文件的本地目录 | `/models/MiMo-V2.6-Pro-MOPD` |
+| `MODEL_REVISION` | 模型版本的确切 commit SHA —— **下载和启动都用它** | `f3a9...`（40 个十六进制字符） |
+
+`MODEL_REVISION` 标识版本。取得 SHA **不会**下载模型；下载是下面的步骤。启动时使用同一个
+SHA，服务器加载的正是你验证过的那批文件。
+
+### 方案 A —— 把整个模型仓库下载到本地目录（推荐）
 
 ```bash
-export MODEL_DIR=/models/MiMo-V2.6-Pro-MOPD
-sudo mkdir -p "$MODEL_DIR"
-# 下载 safetensors + config.json + tokenizer 到 $MODEL_DIR，然后验证：
-ls "$MODEL_DIR"/model*.safetensors "$MODEL_DIR"/config.json
-```
+# 1. 在独立的 Python 虚拟环境中安装 Hugging Face CLI（不用系统 Python）
+python3 -m venv "$HOME/.venvs/hf-download"
+source "$HOME/.venvs/hf-download/bin/activate"
+python -m pip install --upgrade huggingface_hub
 
-或按 id 下载 —— 此时 `MODEL_REVISION`（40 字符 commit SHA）**必需**：
-
-```bash
+# 2. 模型 id 和目标目录
 export MODEL_ID="XiaomiMiMo/MiMo-V2.6-Pro-MOPD"
-export MODEL_REVISION="$(curl -s "https://huggingface.co/api/models/$MODEL_ID" | \
-  python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')"
-echo "$MODEL_REVISION"
+export MODEL_DIR="/models/MiMo-V2.6-Pro-MOPD"
+
+# 3. 创建目录并允许当前用户写入
+sudo mkdir -p "$MODEL_DIR"
+sudo chown "$USER:$(id -gn)" "$MODEL_DIR"
+
+# 4. 获取当前模型版本的确切 commit SHA
+export MODEL_REVISION="$(
+  curl -fsSL "https://huggingface.co/api/models/$MODEL_ID" |
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])'
+)"
+if ! [[ "$MODEL_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "ERROR: 无法获取有效的模型修订版 SHA" >&2
+  exit 1
+fi
+echo "模型:    $MODEL_ID"
+echo "修订版:  $MODEL_REVISION"
+echo "目录:    $MODEL_DIR"
+
+# 5. 下载前检查磁盘空间（模型有数百 GB）
+df -h "$(dirname "$MODEL_DIR")"
+
+# 6. 按该修订版下载整个模型仓库
+hf download "$MODEL_ID" \
+  --revision "$MODEL_REVISION" \
+  --local-dir "$MODEL_DIR"
+
+# 7. 验证下载留下了必需文件
+test -s "$MODEL_DIR/config.json" || { echo "ERROR: 缺少 config.json" >&2; exit 1; }
+find "$MODEL_DIR" -maxdepth 1 -type f -name '*.safetensors' -print -quit | grep -q . \
+  || { echo "ERROR: 未找到 safetensors 文件" >&2; exit 1; }
+echo "下载完成："
+ls -lah "$MODEL_DIR"
 ```
+
+不指定文件列表的 `hf download` 会下载**整个**仓库（权重、`config.json`、分词器、索引）——
+比手动挑文件更可靠，不会漏掉某个文件。如果模型需要授权，先执行 `hf auth login`。公开模型
+无需登录。
+
+这些检查确认 `config.json` 和至少一个权重文件存在，但**不**逐字节校验每个文件。要完整校验，
+还需另外核对权重索引（`*.index.json`）、其中列出的所有 shards 以及分词器文件。
+
+### 方案 B —— 让启动脚本把模型下载到 Hugging Face cache
+
+启动脚本也能按 `MODEL_ID` 拉取到默认 HF 缓存（`~/.cache/huggingface`），但此时
+`MODEL_REVISION`（40 个十六进制字符）**必填** —— 启动脚本拒绝分支名。用同样的方法取得 SHA
+（上面第 4 步），改为导出 `MODEL_ID` 和 `MODEL_REVISION`（而不是 `MODEL_DIR`），然后启动
+服务器。下载的文件位于
+`~/.cache/huggingface/hub/models--<org>--<name>/snapshots/<SHA>/` —— 服务器加载的就是这个
+快照目录。注意：缓存**不会**随回退一起删除（见 `manage.sh clean-cache`）。
 
 ## 5. 生成 API 密钥（必填）
 
