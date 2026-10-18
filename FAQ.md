@@ -41,6 +41,17 @@ By design. Three parameters are mandatory:
 - **`API_KEY`** is required **even on `127.0.0.1`** — only `ALLOW_NO_AUTH=1` skips it, and only on loopback.
 The launcher will not "best effort" a misconfigured server. See the [Quick Start](Quick-Start).
 
+## What is the trust boundary (manifest, remote code, docker inspect)?
+Three things to understand before the first run:
+1. **`patches/MANIFEST.sha256`** catches accidental edits and casual tampering, but the manifest
+   lives in the same tree as the patches. An attacker with write access to the repo can replace
+   both. Pin the git revision you reviewed (`git rev-parse HEAD`) and diff against it.
+2. **`--trust-remote-code`** lets the model run its own Python. Pinning `MODEL_REVISION` prevents
+   silent changes on later fetches but does not make the code itself safe. Review the model's
+   remote code before the first run.
+3. **The API key travels in the container env** (`VLLM_API_KEY`). Anyone who can run
+   `docker inspect` can read it. Docker access is root-equivalent; restrict it.
+
 ## Is the API exposed?
 By default `BIND=127.0.0.1` (loopback only). For LAN serving set `BIND=0.0.0.0` **and**
 `API_KEY` — the launchers refuse a non-loopback bind without a key (`ALLOW_NO_AUTH=1` is only

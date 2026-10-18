@@ -140,7 +140,8 @@ After the first successful launch you do not need to remember docker flags and e
 ./manage.sh start       # start again (HOTSPLIT_DYNAMIC from env or tp4.env)
 ./manage.sh restart     # stop + start, picks up a changed tp4.env
 ./manage.sh update      # git pull + restart
-./manage.sh rollback    # container-level rollback (optionally start the UVA baseline)
+./manage.sh rollback    # container-level rollback (removes the container only)
+./manage.sh clean-cache # show the HF cache size, delete only after explicit confirmation
 ./manage.sh check       # hotsplit verification, mode follows HOTSPLIT_DYNAMIC
 ```
 

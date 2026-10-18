@@ -139,7 +139,8 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic
 ./manage.sh start       # 再次启动（HOTSPLIT_DYNAMIC 取自 env 或 tp4.env）
 ./manage.sh restart     # stop + start，采纳修改后的 tp4.env
 ./manage.sh update      # git pull + 重启
-./manage.sh rollback    # 容器级回退（可选启动 UVA 基线）
+./manage.sh rollback    # 容器级回退（只删除容器）
+./manage.sh clean-cache # 显示 HF 缓存大小，仅在明确确认后删除
 ./manage.sh check       # hotsplit 验证，模式跟随 HOTSPLIT_DYNAMIC
 ```
 

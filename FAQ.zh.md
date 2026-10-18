@@ -41,6 +41,16 @@
 - **`API_KEY`** **即使 `127.0.0.1` 也必需** —— 只有 `ALLOW_NO_AUTH=1` 可跳过，且仅限回环。
 启动脚本不会“凑合”启动配错的服务器。见[快速上手](Quick-Start.zh)。
 
+## 信任边界是什么（清单、remote code、docker inspect）？
+首次运行前需要了解三件事：
+1. **`patches/MANIFEST.sha256`** 能抓住意外修改和简单替换，但清单和补丁在同一目录树里。
+   对仓库有写权限的攻击者可以同时替换两者。请固定你审阅过的 git 修订版
+   （`git rev-parse HEAD`）并与之比对。
+2. **`--trust-remote-code`** 允许模型执行自己的 Python。固定 `MODEL_REVISION` 能防止后续
+   下载时的静默变更，但不使代码本身安全。首次运行前请审阅模型的 remote code。
+3. **API 密钥通过容器环境变量传递**（`VLLM_API_KEY`）。能执行 `docker inspect` 的人都能
+   读到它。docker 访问等同于 root —— 请加以限制。
+
 ## API 会暴露到外网吗？
 默认 `BIND=127.0.0.1`（仅回环）。要对局域网提供服务，请设 `BIND=0.0.0.0`
 **并且**设置 `API_KEY` —— 启动脚本拒绝没有密钥的非回环绑定（`ALLOW_NO_AUTH=1`

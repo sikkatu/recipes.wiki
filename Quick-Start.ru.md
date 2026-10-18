@@ -140,7 +140,8 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic
 ./manage.sh start       # запустить снова (HOTSPLIT_DYNAMIC из env или tp4.env)
 ./manage.sh restart     # stop + start, подхватывает изменённый tp4.env
 ./manage.sh update      # git pull + перезапуск
-./manage.sh rollback    # откат на уровне контейнера (опционально запуск UVA baseline)
+./manage.sh rollback    # откат на уровне контейнера (удаляет только контейнер)
+./manage.sh clean-cache # показать размер HF-кэша, удалить только после явного подтверждения
 ./manage.sh check       # проверка hotsplit, режим следует HOTSPLIT_DYNAMIC
 ```
 
