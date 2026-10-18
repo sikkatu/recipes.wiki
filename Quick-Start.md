@@ -126,6 +126,8 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic
 - `check-hotsplit-tp4.sh <container> static` — expects `dynamic_hook=INACTIVE` on all ranks; a
   missing `hotsplit done` per rank is a FAIL.
 - `check-hotsplit-tp4.sh <container> dynamic` — expects `dynamic_hook=ACTIVE` on **every** rank.
+  After real traffic add `expect-progress` (3rd arg or `EXPECT_PROGRESS=1`): zero dynamic
+  progress then becomes a FAIL with non-zero exit, not a silent WARN.
   After real traffic the `hotsplit dynamic update` count must be non-zero; before generation a
   zero count is normal — it proves nothing either way.
 
