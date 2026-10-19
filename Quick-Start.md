@@ -60,7 +60,9 @@ All further commands run from **this** directory — no repeated `cd` guessing.
 The launcher refuses floating tags. Resolve the digest once and use it everywhere:
 
 ```bash
-export IMAGE="vllm/vllm-openai:v0.10.1"   # use the tag your recipe README pins
+export IMAGE="vllm/vllm-openai:<tag>"   # use the tag your recipe README pins
+# NOTE: the image is UNVERIFIED on target hardware -- hotsplit replaces model files
+# inside vLLM, so the exact vLLM build matters. Treat the first boot as an experiment.
 docker pull "$IMAGE"
 export IMAGE="$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")"
 echo "$IMAGE"   # must end in @sha256:<digest>
@@ -79,7 +81,11 @@ Two terms, two different things:
 | `MODEL_DIR` | a local directory on this host holding the downloaded files | `/models/MiMo-V2.6-Pro-MOPD` |
 | `MODEL_REVISION` | the exact commit SHA of the model version — used for **both** download and launch | `f3a9...` (40 hex chars) |
 
-`MODEL_REVISION` identifies the version. Getting the SHA does **not** download the model; the
+`MODEL_REVISION` identifies the version. Getting the SHA does **not** download the model.
+Note: with `MODEL_DIR` the launcher mounts the directory and does **not** verify its contents
+against a SHA -- `MODEL_REVISION` then only records which version you downloaded from. For
+reproducible local runs, keep the revision string next to the files and verify integrity separately.
+With `MODEL_ID` the revision **is** enforced by the launcher at fetch time. the
 download step below does. Use the same SHA when you launch, so the server runs exactly the
 files you verified.
 
@@ -159,15 +165,18 @@ required for every other bind.
 Start with the unchanged baseline and a **small** context:
 
 ```bash
+export IMAGE="vllm/vllm-openai:<tag>@sha256:<64-hex-digest>"   # from step 3
+export API_KEY="$(openssl rand -hex 24)"                       # from step 5
 export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=96
 bash scripts/run-tp4-uva.sh
-bash scripts/check-tp4-api.sh   # waits for /v1/models, sends one chat request
+bash scripts/check-tp4-api.sh   # waits for /v1/models, sends one chat request (uses $API_KEY)
 ```
 
 Only when the baseline is healthy, try hotsplit (it is **not verified on a 4-GPU target host yet**):
 
 ```bash
-bash scripts/rollback.sh
+# stop the UVA baseline first -- both use --network host and the same port
+docker stop mimo-pro-tp4-uva && docker rm mimo-pro-tp4-uva
 export HOTSPLIT_DYNAMIC=0          # static first
 bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit static
@@ -176,8 +185,9 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit static
 Then the dynamic experiment (separate run):
 
 ```bash
-bash scripts/rollback.sh && HOTSPLIT_DYNAMIC=1 bash scripts/run-tp4-hotsplit.sh
-bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic
+docker stop mimo-pro-tp4-hotsplit && docker rm mimo-pro-tp4-hotsplit
+HOTSPLIT_DYNAMIC=1 bash scripts/run-tp4-hotsplit.sh
+bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
 ```
 
 ## 7. How to read the check script

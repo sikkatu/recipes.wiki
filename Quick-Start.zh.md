@@ -60,7 +60,9 @@ cd ~/recipes/rtx-pro-6000/mimo-v2.6-pro-hotsplit
 启动脚本拒绝浮动标签。解析一次 digest，处处使用：
 
 ```bash
-export IMAGE="vllm/vllm-openai:v0.10.1"   # 用配方 README 指定的标签
+export IMAGE="vllm/vllm-openai:<tag>"   # 用配方 README 指定的标签
+# 注意：镜像未在目标硬件上验证 —— hotsplit 会替换 vLLM 内的模型文件，
+# 因此 vLLM 的具体构建版本很重要。请把首次启动当作实验。
 docker pull "$IMAGE"
 export IMAGE="$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")"
 echo "$IMAGE"   # 必须以 @sha256:<digest> 结尾
@@ -79,7 +81,10 @@ echo "$IMAGE"   # 必须以 @sha256:<digest> 结尾
 | `MODEL_DIR` | 本机存放已下载文件的本地目录 | `/models/MiMo-V2.6-Pro-MOPD` |
 | `MODEL_REVISION` | 模型版本的确切 commit SHA —— **下载和启动都用它** | `f3a9...`（40 个十六进制字符） |
 
-`MODEL_REVISION` 标识版本。取得 SHA **不会**下载模型；下载是下面的步骤。启动时使用同一个
+`MODEL_REVISION` 标识版本。取得 SHA **不会**下载模型。
+注意：使用 `MODEL_DIR` 时启动脚本只挂载目录，**不**按 SHA 校验其内容 ——
+`MODEL_REVISION` 仅记录你下载的版本。要可复现地本地运行，请把版本字符串与文件放在一起
+保存，并另行校验完整性。使用 `MODEL_ID` 时版本在下载时由启动脚本**强制**校验。下载是下面的步骤。启动时使用同一个
 SHA，服务器加载的正是你验证过的那批文件。
 
 ### 方案 A —— 把整个模型仓库下载到本地目录（推荐）
@@ -156,15 +161,18 @@ export API_KEY="$(openssl rand -hex 24)"
 从未改动的基线和**小**上下文开始：
 
 ```bash
+export IMAGE="vllm/vllm-openai:<tag>@sha256:<64-hex-digest>"   # 来自步骤 3
+export API_KEY="$(openssl rand -hex 24)"                       # 来自步骤 5
 export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=96
 bash scripts/run-tp4-uva.sh
-bash scripts/check-tp4-api.sh   # 等待 /v1/models，发送一次 chat 请求
+bash scripts/check-tp4-api.sh   # 等待 /v1/models，发送一次 chat 请求（使用 $API_KEY）
 ```
 
 基线健康后才试 hotsplit（**尚未在目标 4-GPU 主机上验证**）：
 
 ```bash
-bash scripts/rollback.sh
+# 先停止 UVA 基线 —— 两者都用 --network host 和同一端口
+docker stop mimo-pro-tp4-uva && docker rm mimo-pro-tp4-uva
 export HOTSPLIT_DYNAMIC=0          # 先 static
 bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit static
@@ -173,8 +181,9 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit static
 然后是 dynamic 实验（单独一次运行）：
 
 ```bash
-bash scripts/rollback.sh && HOTSPLIT_DYNAMIC=1 bash scripts/run-tp4-hotsplit.sh
-bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic
+docker stop mimo-pro-tp4-hotsplit && docker rm mimo-pro-tp4-hotsplit
+HOTSPLIT_DYNAMIC=1 bash scripts/run-tp4-hotsplit.sh
+bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
 ```
 
 ## 7. 怎么读检查脚本

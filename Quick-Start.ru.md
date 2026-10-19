@@ -60,7 +60,9 @@ cd ~/recipes/rtx-pro-6000/mimo-v2.6-pro-hotsplit
 Лаунчер отклоняет плавающие теги. Один раз разрешите digest и используйте его везде:
 
 ```bash
-export IMAGE="vllm/vllm-openai:v0.10.1"   # тег из README рецепта
+export IMAGE="vllm/vllm-openai:<tag>"   # тег из README рецепта
+# ВНИМАНИЕ: образ НЕ ПРОВЕРЕН на целевом железе — hotsplit заменяет файлы модели
+# внутри vLLM, поэтому точная сборка vLLM важна. Считайте первый запуск экспериментом.
 docker pull "$IMAGE"
 export IMAGE="$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")"
 echo "$IMAGE"   # должен заканчиваться на @sha256:<digest>
@@ -79,7 +81,11 @@ echo "$IMAGE"   # должен заканчиваться на @sha256:<digest>
 | `MODEL_DIR` | локальный каталог на хосте со скачанными файлами | `/models/MiMo-V2.6-Pro-MOPD` |
 | `MODEL_REVISION` | точный commit SHA версии модели — используется **и при скачивании, и при запуске** | `f3a9...` (40 hex-символов) |
 
-`MODEL_REVISION` — это версия. Получение SHA **не скачивает** модель; скачивает шаг ниже.
+`MODEL_REVISION` — это версия. Получение SHA **не скачивает** модель.
+Обратите внимание: с `MODEL_DIR` лаунчер монтирует каталог и **не** проверяет его содержимое
+по SHA — `MODEL_REVISION` лишь фиксирует, какую версию вы скачали. Для воспроизводимости
+локального запуска храните строку ревизии рядом с файлами и проверяйте целостность отдельно.
+С `MODEL_ID` ревизия **проверяется** лаунчером при загрузке. скачивает шаг ниже.
 Используйте один и тот же SHA при запуске — сервер получит ровно те файлы, которые вы проверили.
 
 ### Вариант A — скачать весь репозиторий модели в локальный каталог (рекомендуется)
@@ -158,15 +164,18 @@ export API_KEY="$(openssl rand -hex 24)"
 Начните с неизменённого baseline и **маленького** контекста:
 
 ```bash
+export IMAGE="vllm/vllm-openai:<tag>@sha256:<64-hex-digest>"   # из шага 3
+export API_KEY="$(openssl rand -hex 24)"                       # из шага 5
 export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=96
 bash scripts/run-tp4-uva.sh
-bash scripts/check-tp4-api.sh   # ждёт /v1/models, шлёт один chat-запрос
+bash scripts/check-tp4-api.sh   # ждёт /v1/models, шлёт один chat-запрос (использует $API_KEY)
 ```
 
 Только когда baseline здоров, пробуйте hotsplit (**не проверен на целевом 4-GPU хосте**):
 
 ```bash
-bash scripts/rollback.sh
+# сначала остановить UVA baseline — оба используют --network host и один порт
+docker stop mimo-pro-tp4-uva && docker rm mimo-pro-tp4-uva
 export HOTSPLIT_DYNAMIC=0          # сначала static
 bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit static
@@ -175,8 +184,9 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit static
 Затем dynamic-эксперимент (отдельный запуск):
 
 ```bash
-bash scripts/rollback.sh && HOTSPLIT_DYNAMIC=1 bash scripts/run-tp4-hotsplit.sh
-bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic
+docker stop mimo-pro-tp4-hotsplit && docker rm mimo-pro-tp4-hotsplit
+HOTSPLIT_DYNAMIC=1 bash scripts/run-tp4-hotsplit.sh
+bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
 ```
 
 ## 7. Как читать скрипт проверки
