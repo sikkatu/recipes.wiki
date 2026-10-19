@@ -15,7 +15,7 @@ experts** from pinned host memory over PCIe on demand. That is the *expert balan
 planner computes it from your own routing histograms — not a guess.
 
 The result: big MoE models (100B+ parameter class) run on a workstation that costs a fraction
-of a DGX, at usable decode throughput.
+of an enterprise-class server, at usable decode throughput.
 
 ## What you get
 - **Four ready recipes** — MiMo-V2.6-Pro, DeepSeek-V4.1-Flash, GLM-5.3, GLM-5.3-Flash — each with

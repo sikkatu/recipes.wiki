@@ -86,7 +86,7 @@ Note: with `MODEL_DIR` the launcher mounts the directory and does **not** verify
 against a SHA -- `MODEL_REVISION` then only records which version you downloaded from. For
 reproducible local runs, keep the revision string next to the files and verify integrity separately.
 With `MODEL_ID` the revision **is** enforced by the launcher at fetch time. the
-download step below does. Use the same SHA when you launch, so the server runs exactly the
+the download step below. Use the same SHA when you launch, so the server runs exactly the
 files you verified.
 
 ### Option A — download the whole model repo to a local directory (recommended)
