@@ -124,10 +124,29 @@ hf download "$MODEL_ID" \
   --revision "$MODEL_REVISION" \
   --local-dir "$MODEL_DIR"
 
-# 7. 验证下载留下了必需文件
+# 7. 验证下载（配置、权重索引、所有 shards、分词器、修订版）
 test -s "$MODEL_DIR/config.json" || { echo "ERROR: 缺少 config.json" >&2; exit 1; }
 find "$MODEL_DIR" -maxdepth 1 -type f -name '*.safetensors' -print -quit | grep -q . \
   || { echo "ERROR: 未找到 safetensors 文件" >&2; exit 1; }
+# 权重索引中列出的每个 shard 都必须存在且非空
+if ls "$MODEL_DIR"/*.index.json >/dev/null 2>&1; then
+  python3 -c '
+import json, sys, pathlib
+idx = next(pathlib.Path(sys.argv[1]).glob("*.index.json"))
+shards = sorted(set(json.load(open(idx))["weight_map"].values()))
+missing = [s for s in shards if not (pathlib.Path(sys.argv[1]) / s).is_file()
+           or (pathlib.Path(sys.argv[1]) / s).stat().st_size == 0]
+if missing:
+    print("ERROR: 缺失或为空的 shards:", missing, file=sys.stderr); sys.exit(1)
+print(f"shards 正常：{len(shards)} 个文件（{idx.name}）")
+' "$MODEL_DIR" || exit 1
+fi
+# 分词器文件（至少一个标准名称）
+for f in tokenizer.json tokenizer_config.json; do
+  test -s "$MODEL_DIR/$f" || { echo "ERROR: 缺少分词器文件 $f" >&2; exit 1; }
+done
+# 把修订版保存在文件旁边 —— MODEL_DIR 启动时不会校验它
+echo "$MODEL_REVISION" > "$MODEL_DIR/REVISION.txt"
 echo "下载完成："
 ls -lah "$MODEL_DIR"
 ```
@@ -136,8 +155,10 @@ ls -lah "$MODEL_DIR"
 比手动挑文件更可靠，不会漏掉某个文件。如果模型需要授权，先执行 `hf auth login`。公开模型
 无需登录。
 
-这些检查确认 `config.json` 和至少一个权重文件存在，但**不**逐字节校验每个文件。要完整校验，
-还需另外核对权重索引（`*.index.json`）、其中列出的所有 shards 以及分词器文件。
+这些检查验证 `config.json`、权重索引中列出的每个 shard（存在且非零大小）以及分词器文件。
+但它们**不**校验字节：要逐字节完整性，请用模型作者发布的哈希值（若有）运行 `sha256sum`。
+**使用 `MODEL_DIR` 时启动脚本在加载时不会比对目录与 `MODEL_REVISION`** —— 保存的
+`REVISION.txt` 是你自己保留的记录；需要可复现性时请核对它。
 
 ### 方案 B —— 让启动脚本把模型下载到 Hugging Face cache
 

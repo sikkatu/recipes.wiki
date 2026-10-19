@@ -126,10 +126,29 @@ hf download "$MODEL_ID" \
   --revision "$MODEL_REVISION" \
   --local-dir "$MODEL_DIR"
 
-# 7. verify the download left the required files
+# 7. verify the download (config, weight index, all shards, tokenizer, revision)
 test -s "$MODEL_DIR/config.json" || { echo "ERROR: config.json missing" >&2; exit 1; }
 find "$MODEL_DIR" -maxdepth 1 -type f -name '*.safetensors' -print -quit | grep -q . \
   || { echo "ERROR: no safetensors files found" >&2; exit 1; }
+# every shard listed in the weight index must exist and be non-empty
+if ls "$MODEL_DIR"/*.index.json >/dev/null 2>&1; then
+  python3 -c '
+import json, sys, pathlib
+idx = next(pathlib.Path(sys.argv[1]).glob("*.index.json"))
+shards = sorted(set(json.load(open(idx))["weight_map"].values()))
+missing = [s for s in shards if not (pathlib.Path(sys.argv[1]) / s).is_file()
+           or (pathlib.Path(sys.argv[1]) / s).stat().st_size == 0]
+if missing:
+    print("ERROR: missing or empty shards:", missing, file=sys.stderr); sys.exit(1)
+print(f"shards OK: {len(shards)} files listed in {idx.name}")
+' "$MODEL_DIR" || exit 1
+fi
+# tokenizer files (at least one of the standard names)
+for f in tokenizer.json tokenizer_config.json; do
+  test -s "$MODEL_DIR/$f" || { echo "ERROR: tokenizer file $f missing" >&2; exit 1; }
+done
+# record the revision next to the files -- MODEL_DIR launches do NOT verify it at load time
+echo "$MODEL_REVISION" > "$MODEL_DIR/REVISION.txt"
 echo "Download completed:"
 ls -lah "$MODEL_DIR"
 ```
@@ -138,9 +157,12 @@ ls -lah "$MODEL_DIR"
 index) — better than picking files by hand and forgetting one. If the model needs authentication,
 run `hf auth login` first. Public models need no login.
 
-These checks confirm `config.json` and at least one weight file exist; they do **not** verify every
-file byte-for-byte. For a full integrity check, additionally verify the weight index
-(`*.index.json`), every shard it lists, and the tokenizer files.
+These checks verify `config.json`, every shard listed in the weight index (existence and
+non-zero size), and the tokenizer files. They do **not** hash the bytes: for byte-level
+integrity run `sha256sum` against the hashes published by the model author, if any.
+**With `MODEL_DIR` the launcher does not compare the directory against `MODEL_REVISION` at
+load time** -- the saved `REVISION.txt` is a record you keep yourself; verify it when you
+need reproducibility.
 
 ### Option B — let the launcher download into the Hugging Face cache
 
