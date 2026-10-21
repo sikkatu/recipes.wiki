@@ -82,7 +82,7 @@ Two terms, two different things:
 | Name | What it is | Example |
 |---|---|---|
 | `MODEL_ID` | the model's address on Hugging Face | `XiaomiMiMo/MiMo-V2.6-Pro-MOPD` |
-| `MODEL_DIR` | a local directory on this host holding the downloaded files | `/models/MiMo-V2.6-Pro-MOPD` |
+| `MODEL_DIR` | a local directory on this host holding the downloaded files | `~/models/MiMo-V2.6-Pro-MOPD` |
 | `MODEL_REVISION` | the exact commit SHA of the model version — used for **both** download and launch | `f3a9...` (40 hex chars) |
 
 `MODEL_REVISION` identifies the version. Getting the SHA does **not** download the model.
@@ -103,11 +103,10 @@ python -m pip install --upgrade huggingface_hub
 
 # 2. model id and target directory
 export MODEL_ID="XiaomiMiMo/MiMo-V2.6-Pro-MOPD"
-export MODEL_DIR="/models/MiMo-V2.6-Pro-MOPD"
+export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"   # in your home dir; pick another path if you have a big data disk
 
 # 3. create the directory and let the current user write to it
-sudo mkdir -p "$MODEL_DIR"
-sudo chown "$USER:$(id -gn)" "$MODEL_DIR"
+mkdir -p "$MODEL_DIR"   # no sudo needed -- this is in your home directory
 
 # 4. resolve the exact commit SHA of the current model version
 export MODEL_REVISION="$(

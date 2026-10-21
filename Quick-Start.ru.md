@@ -82,7 +82,7 @@ echo "$IMAGE"   # должен заканчиваться на @sha256:<64-hex> 
 | Имя | Что это | Пример |
 |---|---|---|
 | `MODEL_ID` | адрес модели на Hugging Face | `XiaomiMiMo/MiMo-V2.6-Pro-MOPD` |
-| `MODEL_DIR` | локальный каталог на хосте со скачанными файлами | `/models/MiMo-V2.6-Pro-MOPD` |
+| `MODEL_DIR` | локальный каталог на хосте со скачанными файлами | `~/models/MiMo-V2.6-Pro-MOPD` |
 | `MODEL_REVISION` | точный commit SHA версии модели — используется **и при скачивании, и при запуске** | `f3a9...` (40 hex-символов) |
 
 `MODEL_REVISION` — это версия. Получение SHA **не скачивает** модель.
@@ -102,11 +102,10 @@ python -m pip install --upgrade huggingface_hub
 
 # 2. модель и каталог для хранения
 export MODEL_ID="XiaomiMiMo/MiMo-V2.6-Pro-MOPD"
-export MODEL_DIR="/models/MiMo-V2.6-Pro-MOPD"
+export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"   # в домашней папке; при наличии большого диска укажите другой путь
 
 # 3. создать каталог и разрешить текущему пользователю запись
-sudo mkdir -p "$MODEL_DIR"
-sudo chown "$USER:$(id -gn)" "$MODEL_DIR"
+mkdir -p "$MODEL_DIR"   # sudo не нужен — это в вашей домашней папке
 
 # 4. получить точный SHA текущей версии модели
 export MODEL_REVISION="$(

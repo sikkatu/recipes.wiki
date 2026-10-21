@@ -82,7 +82,7 @@ echo "$IMAGE"   # 必须以 @sha256:<64-hex> 结尾 —— 确实如此，digest
 | 名称 | 是什么 | 示例 |
 |---|---|---|
 | `MODEL_ID` | 模型在 Hugging Face 上的地址 | `XiaomiMiMo/MiMo-V2.6-Pro-MOPD` |
-| `MODEL_DIR` | 本机存放已下载文件的本地目录 | `/models/MiMo-V2.6-Pro-MOPD` |
+| `MODEL_DIR` | 本机存放已下载文件的本地目录 | `~/models/MiMo-V2.6-Pro-MOPD` |
 | `MODEL_REVISION` | 模型版本的确切 commit SHA —— **下载和启动都用它** | `f3a9...`（40 个十六进制字符） |
 
 `MODEL_REVISION` 标识版本。取得 SHA **不会**下载模型。
@@ -101,11 +101,10 @@ python -m pip install --upgrade huggingface_hub
 
 # 2. 模型 id 和目标目录
 export MODEL_ID="XiaomiMiMo/MiMo-V2.6-Pro-MOPD"
-export MODEL_DIR="/models/MiMo-V2.6-Pro-MOPD"
+export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"   # 在家目录下；如有大数据盘可改用其他路径
 
 # 3. 创建目录并允许当前用户写入
-sudo mkdir -p "$MODEL_DIR"
-sudo chown "$USER:$(id -gn)" "$MODEL_DIR"
+mkdir -p "$MODEL_DIR"   # 无需 sudo —— 位于家目录中
 
 # 4. 获取当前模型版本的确切 commit SHA
 export MODEL_REVISION="$(
