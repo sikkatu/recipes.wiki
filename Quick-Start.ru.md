@@ -49,24 +49,28 @@ docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
 ## 2. Скачать рецепты
 
 ```bash
-git clone https://github.com/sikkatu/recipes.git ~/recipes
-cd ~/recipes/rtx-pro-6000/mimo-v2.6-pro-hotsplit
+# в репо есть вложенный каталог recipes/ -- клонируйте в отдельную папку, чтобы путь был однозначным
+git clone https://github.com/sikkatu/recipes.git ~/sikkatu-recipes
+cd ~/sikkatu-recipes/recipes/rtx-pro-6000/mimo-v2.6-pro-hotsplit
 ```
 
 Все дальнейшие команды выполняются из **этой** папки — без многократных угадываний `cd`.
 
 ## 3. Закрепить образ контейнера (обязательно)
-
-Лаунчер отклоняет плавающие теги. Один раз разрешите digest и используйте его везде:
-
+Лаунчер отклоняет плавающие теги. Используйте закреплённую nightly-сборку, под которую
+написаны патчи (в ней есть файлы модели MiMo и ядра mxfp4 oracle, которые патчи хукают):
 ```bash
-export IMAGE="vllm/vllm-openai:<tag>"   # тег из README рецепта
-# ВНИМАНИЕ: образ НЕ ПРОВЕРЕН на целевом железе — hotsplit заменяет файлы модели
-# внутри vLLM, поэтому точная сборка vLLM важна. Считайте первый запуск экспериментом.
+# конкретный образ — тег несёт коммит vLLM, digest фиксирует точные байты
+export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"
 docker pull "$IMAGE"
-export IMAGE="$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")"
-echo "$IMAGE"   # должен заканчиваться на @sha256:<digest>
+echo "$IMAGE"   # должен заканчиваться на @sha256:<64-hex> — заканчивается, digest уже встроен выше
 ```
+Почему этот образ: патчи hotsplit заменяют `mimo_v2.py` / `mimo_v2_omni.py` внутри vLLM
+и хукают ядра `fused_moe/oracle/mxfp4` — они есть только в свежих nightly-сборках.
+Стабильный релиз вроде `v0.32.0-cu129-ubuntu2404` может не содержать файлы модели MiMo;
+проверка совместимости в лаунчере ищет их и отказывает в запуске, если их нет.
+ВНИМАНИЕ: образ НЕ ПРОВЕРЕН на целевом 4-GPU хосте — считайте первый запуск экспериментом.
+Если позже проверите другую сборку — запишите её digest в `results/<run-id>/`.
 
 ## 4. Скачать модель
 
@@ -185,7 +189,7 @@ export API_KEY="$(openssl rand -hex 24)"
 Начните с неизменённого baseline и **маленького** контекста:
 
 ```bash
-export IMAGE="vllm/vllm-openai:<tag>@sha256:<64-hex-digest>"   # из шага 3
+export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"   # из шага 3
 export API_KEY="$(openssl rand -hex 24)"                       # из шага 5
 export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=96
 bash scripts/run-tp4-uva.sh

@@ -49,24 +49,28 @@ docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
 ## 2. Get the recipes
 
 ```bash
-git clone https://github.com/sikkatu/recipes.git ~/recipes
-cd ~/recipes/rtx-pro-6000/mimo-v2.6-pro-hotsplit
+# the repo has a nested recipes/ directory -- clone into a distinct folder so the path is unambiguous
+git clone https://github.com/sikkatu/recipes.git ~/sikkatu-recipes
+cd ~/sikkatu-recipes/recipes/rtx-pro-6000/mimo-v2.6-pro-hotsplit
 ```
 
 All further commands run from **this** directory — no repeated `cd` guessing.
 
 ## 3. Pin the container image (mandatory)
-
-The launcher refuses floating tags. Resolve the digest once and use it everywhere:
-
+The launcher refuses floating tags. Use the pinned nightly build the patches were written
+against (it ships the MiMo model files and the mxfp4 oracle kernels the patches hook):
 ```bash
-export IMAGE="vllm/vllm-openai:<tag>"   # use the tag your recipe README pins
-# NOTE: the image is UNVERIFIED on target hardware -- hotsplit replaces model files
-# inside vLLM, so the exact vLLM build matters. Treat the first boot as an experiment.
+# concrete image -- tag carries the vLLM commit, digest pins the exact bytes
+export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"
 docker pull "$IMAGE"
-export IMAGE="$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")"
-echo "$IMAGE"   # must end in @sha256:<digest>
+echo "$IMAGE"   # must end in @sha256:<64-hex> -- it does, the digest is embedded above
 ```
+Why this image: the hotsplit patches replace `mimo_v2.py` / `mimo_v2_omni.py` inside vLLM and
+hook `fused_moe/oracle/mxfp4` kernels -- those exist only in recent nightly builds. A stable
+release like `v0.32.0-cu129-ubuntu2404` may lack the MiMo model files; the launcher's
+compatibility probe checks for them and refuses to start if they are missing.
+NOTE: the image is UNVERIFIED on a 4-GPU target host -- treat the first boot as an experiment.
+If you later validate a different build, record its digest in `results/<run-id>/`.
 
 ## 4. Get the model
 
@@ -187,7 +191,7 @@ required for every other bind.
 Start with the unchanged baseline and a **small** context:
 
 ```bash
-export IMAGE="vllm/vllm-openai:<tag>@sha256:<64-hex-digest>"   # from step 3
+export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"   # from step 3
 export API_KEY="$(openssl rand -hex 24)"                       # from step 5
 export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=96
 bash scripts/run-tp4-uva.sh

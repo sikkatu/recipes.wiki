@@ -49,24 +49,28 @@ docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
 ## 2. 获取配方仓库
 
 ```bash
-git clone https://github.com/sikkatu/recipes.git ~/recipes
-cd ~/recipes/rtx-pro-6000/mimo-v2.6-pro-hotsplit
+# 仓库内还有嵌套的 recipes/ 目录 —— 克隆到单独文件夹，路径才无歧义
+git clone https://github.com/sikkatu/recipes.git ~/sikkatu-recipes
+cd ~/sikkatu-recipes/recipes/rtx-pro-6000/mimo-v2.6-pro-hotsplit
 ```
 
 后续所有命令都在**这个**目录执行 —— 不用反复猜 `cd` 路径。
 
 ## 3. 固定容器镜像（必填）
-
-启动脚本拒绝浮动标签。解析一次 digest，处处使用：
-
+启动脚本拒绝浮动标签。请使用补丁所针对的固定 nightly 构建（它包含补丁要挂钩的
+MiMo 模型文件和 mxfp4 oracle 内核）：
 ```bash
-export IMAGE="vllm/vllm-openai:<tag>"   # 用配方 README 指定的标签
-# 注意：镜像未在目标硬件上验证 —— hotsplit 会替换 vLLM 内的模型文件，
-# 因此 vLLM 的具体构建版本很重要。请把首次启动当作实验。
+# 具体镜像 —— 标签携带 vLLM 提交，digest 固定精确字节
+export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"
 docker pull "$IMAGE"
-export IMAGE="$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")"
-echo "$IMAGE"   # 必须以 @sha256:<digest> 结尾
+echo "$IMAGE"   # 必须以 @sha256:<64-hex> 结尾 —— 确实如此，digest 已内嵌在上一行
 ```
+为什么用这个镜像：hotsplit 补丁替换 vLLM 内的 `mimo_v2.py` / `mimo_v2_omni.py`，
+并挂钩 `fused_moe/oracle/mxfp4` 内核 —— 这些只存在于较新的 nightly 构建中。
+`v0.32.0-cu129-ubuntu2404` 这类稳定版可能缺少 MiMo 模型文件；启动脚本的兼容性检查
+会查找它们，缺失时拒绝启动。
+注意：镜像未在目标 4-GPU 主机上验证 —— 请把首次启动当作实验。
+若日后验证了其他构建，把它的 digest 记录到 `results/<run-id>/`。
 
 ## 4. 获取模型
 
@@ -182,7 +186,7 @@ export API_KEY="$(openssl rand -hex 24)"
 从未改动的基线和**小**上下文开始：
 
 ```bash
-export IMAGE="vllm/vllm-openai:<tag>@sha256:<64-hex-digest>"   # 来自步骤 3
+export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"   # 来自步骤 3
 export API_KEY="$(openssl rand -hex 24)"                       # 来自步骤 5
 export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=96
 bash scripts/run-tp4-uva.sh
