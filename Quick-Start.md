@@ -210,7 +210,8 @@ bash scripts/run-tp4-uva.sh          # the API key is auto-generated and saved t
 bash scripts/check-tp4-api.sh        # waits for /v1/models, sends one chat request (reads the key itself)
 ```
 
-Only when the baseline is healthy, try hotsplit (it is **not verified on a 4-GPU target host yet**):
+Only when the baseline is healthy, try hotsplit (the dry-run path is verified on the target host;
+the FULL Marlin run is **not** — it OOMs at the repack, see Known limits):
 
 ```bash
 # stop the UVA baseline first -- both use --network host and the same port
