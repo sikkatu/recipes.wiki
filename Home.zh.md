@@ -6,6 +6,8 @@
 没有 NVLink —— 问题只有一个：*如何在这台机器上真正地部署大型开源 MoE 模型？*
 本 wiki 就是答案：一步步教你如何用本仓库的专家均衡（hotsplit）补丁启动 vLLM。
 
+> **实际运行的内容。** 实时 hot/cold 运行时钩子目前只接入了 MiMo-V2.6-Pro 配方（`run-tp4-hotsplit.sh`）。DeepSeek-V4.1-Flash、GLM-5.3 和 GLM-5.3-Flash 配方提供的是 **UVA 基线 + 离线平衡规划器**（`patches/hotsplit_balance.py`、`scripts/balance.sh`）：其中的 hot/cold 数字是规划值，而不是运行中切分的实测值。
+
 ## 为什么需要它
 一个 384 专家的模型，其专家权重既装不进 GPU 显存、*又*要给 KV cache 留空间 ——
 即使是四块 96 GB 的卡也不够。这些配方的做法：把**热门专家**（你的流量最常路由到的）
@@ -16,7 +18,7 @@
 并保持可用的解码速度。
 
 ## 你会得到什么
-- **四个即用配方** —— MiMo-V2.6-Pro、DeepSeek-V4.1-Flash、GLM-5.3、GLM-5.3-Flash，
+- **四个配方** —— MiMo-V2.6-Pro、DeepSeek-V4.1-Flash、GLM-5.3、GLM-5.3-Flash，
   每个都带启动脚本、预检、专家均衡计算器和验证工具。
 - **一个共享规划器**（`hotsplit_plan.py`）—— 按“路由占比 / 字节数”贪心选热门集，
   单元测试覆盖，四个配方间逐字节一致。
