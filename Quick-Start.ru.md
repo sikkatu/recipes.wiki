@@ -192,11 +192,17 @@ export API_KEY="$(openssl rand -hex 24)"    # запишите себе — пр
 
 ## 6. Первый запуск — безопасный baseline (стоковый vLLM + UVA)
 
-Начните с неизменённого baseline и **маленького** контекста:
+Начните с неизменённого baseline и **маленьким** контекстом. `CPU_OFFLOAD_GB` **обязан покрывать
+весь банк экспертов на rank** (MiMo ≈ 123 GiB) — иначе часть экспертов остаётся в VRAM, и
+конвертация весов в формат Marlin-ядра падает с CUDA OOM. Обратите внимание: pinned-память
+UVA = 4 × `CPU_OFFLOAD_GB` (для MiMo это 512 GiB) — выделите виртуальной машине **≥ 800 ГБ
+оперативной памяти** (пин-память не выгружается в swap). Лаунчер проверит доступную RAM и
+предупредит, если бюджета не хватает.
 
 ```bash
 export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"   # из шага 3
-export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=96
+export MAX_MODEL_LEN=16384
+export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85   # весь банк экспертов (~123 GiB/rank) уходит в UVA
 bash scripts/run-tp4-uva.sh          # API-ключ создастся сам и сохранится в live/api_key
 bash scripts/check-tp4-api.sh        # ждёт /v1/models, шлёт один chat-запрос (ключ берёт сам)
 ```

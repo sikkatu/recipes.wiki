@@ -194,11 +194,17 @@ key is required for every other bind.
 
 ## 6. First run — safe baseline (stock vLLM + UVA)
 
-Start with the unchanged baseline and a **small** context:
+Start with the unchanged baseline and a **small** context. `CPU_OFFLOAD_GB` **must cover the
+whole per-rank expert bank** (MiMo ≈ 123 GiB) — otherwise part of the experts stays in VRAM
+and the Marlin-format weight conversion fails with CUDA OOM. Note that UVA pinned memory is
+4 × `CPU_OFFLOAD_GB` (512 GiB for MiMo) — give the virtual machine **≥ 800 GiB of RAM**
+(pinned memory is never swapped out). The launcher checks available RAM and warns when the
+budget is too tight.
 
 ```bash
 export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"   # from step 3
-export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=96
+export MAX_MODEL_LEN=16384
+export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85   # the whole expert bank (~123 GiB/rank) goes to UVA
 bash scripts/run-tp4-uva.sh          # the API key is auto-generated and saved to live/api_key
 bash scripts/check-tp4-api.sh        # waits for /v1/models, sends one chat request (reads the key itself)
 ```

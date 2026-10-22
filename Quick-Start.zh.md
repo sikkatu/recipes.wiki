@@ -188,11 +188,15 @@ export API_KEY="$(openssl rand -hex 24)"    # 请记下来 —— 发送 API 请
 
 ## 6. 首次运行 —— 安全基线（原版 vLLM + UVA）
 
-从未改动的基线和**小**上下文开始：
+从未改动的基线和**小**上下文开始。`CPU_OFFLOAD_GB` **必须覆盖整个每 rank 专家库**
+（MiMo ≈ 123 GiB）—— 否则部分专家留在 VRAM，Marlin 格式权重转换会 CUDA OOM 失败。
+注意：UVA 固定内存 = 4 × `CPU_OFFLOAD_GB`（MiMo 为 512 GiB）—— 请给虚拟机分配
+**≥ 800 GiB 内存**（固定内存不会被换出）。启动脚本会检查可用 RAM 并在不足时警告。
 
 ```bash
 export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"   # 来自步骤 3
-export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=96
+export MAX_MODEL_LEN=16384
+export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85   # 整个专家库（~123 GiB/rank）放入 UVA
 bash scripts/run-tp4-uva.sh          # API 密钥自动生成并保存到 live/api_key
 bash scripts/check-tp4-api.sh        # 等待 /v1/models，发送一次 chat 请求（密钥自动读取）
 ```
