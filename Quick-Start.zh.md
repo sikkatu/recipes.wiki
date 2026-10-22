@@ -70,7 +70,7 @@ echo "$IMAGE"   # 必须以 @sha256:<64-hex> 结尾 —— 确实如此，digest
 `v0.32.0-cu129-ubuntu2404` 这类稳定版可能缺少 MiMo 模型文件；启动脚本的兼容性检查
 会查找它们，缺失时拒绝启动。
 注意：此镜像已在目标 4-GPU 主机上验证（2026-10-22）：权重加载正常，API 有响应，生成连贯。
-上面的 digest 就是验证过的那个。若日后改用其他构建，把它的 digest 记录到 `results/<run-id>/`，
+上面的 digest 就是验证过的那个。若日后改用其他构建，把它的 digest 记下来（例如记在 issue 或自己的日志里），
 并将那次运行当作实验。
 
 ## 4. 获取模型
@@ -208,6 +208,7 @@ bash scripts/check-tp4-api.sh        # 等待 /v1/models，发送一次 chat 请
 # 先停止 UVA 基线 —— 两者都用 --network host 和同一端口
 docker stop mimo-pro-tp4-uva && docker rm mimo-pro-tp4-uva
 export HOTSPLIT_DYNAMIC=0          # 先 static
+export HOTSPLIT_HOT_GIB=30         # 每 rank。必须设置：完整 UVA 卸载时默认预算是 0（空 hot 集合）
 bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit static
 ```
@@ -255,7 +256,7 @@ scripts/manage.sh check       # hotsplit 验证，模式跟随 HOTSPLIT_DYNAMIC
   专家字节数”，**不是** “装下整个专家库” —— 整个库装不进一张卡。算术见
   [模型与几何结构](Models-and-Geometry.zh)。
 - **`HOTSPLIT_VRAM_RESERVE_GIB=2` 是下限，不是承诺。** 长上下文和高并发需要更多 ——
-  用配方 `RUNNING.md` 的流程实测。
+  用配方 the recipe README 的流程实测。
 - 模型补丁（`PATCH_MODEL_FILES=1`）启动前按 `patches/MANIFEST.sha256` 验证 ——
   不要直接改补丁文件。
 - **`PATCH_MODEL_FILES=1` 是默认值且至关重要。** 目标硬件上的 A/B（2026-10-22，相同权重与参数）：
@@ -263,4 +264,4 @@ scripts/manage.sh check       # hotsplit 验证，模式跟随 HOTSPLIT_DYNAMIC
   输出连贯文本。原版 `load_weights` 会静默丢失 fused `qkv_proj` 的 weight+`weight_scale_inv` 对。
   除非为了复现该 bug，请勿设置 `PATCH_MODEL_FILES=0`。
 
-完整测量流程：配方的 `RUNNING.md` 和 [FAQ](FAQ.zh)。
+完整测量流程：配方的 the recipe README 和 [FAQ](FAQ.zh)。

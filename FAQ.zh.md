@@ -60,9 +60,9 @@
 `scripts/check-hotsplit-tp4.sh <container> <dynamic|static>` —— 每个 rank 必须报告
 `dynamic_hook=ACTIVE`（dynamic）和 `hotsplit done`。然后对 `/v1/chat/completions`
 做冒烟测试。完整测量流程（TTFT/TPOT、PCIe 流量、compute-sanitizer 竞态检查）：
-见配方的 `RUNNING.md`。
+见配方的 README（「验证」一节）和检查脚本。
 
 ## 我可以贡献吗？
-可以 —— 见 [CONTRIBUTING.md](https://github.com/sikkatu/recipes/blob/main/CONTRIBUTING.md)。
-契约：数字必须有出处，硬件以机器实际报告为准，补丁带 sha256，已知限制必须列出。
-欢迎提交 issue 和 PR。
+可以 —— 欢迎在 [sikkatu/recipes](https://github.com/sikkatu/recipes) 提交 issue 和 PR。
+契约：明确写了什么在什么上运行，保留补丁 sha256 锚定，列出已知限制，
+并如实标注哪些已验证、哪些没有。若发布基于本仓库的内容 —— 请注明出处（见 README 的「署名」）。

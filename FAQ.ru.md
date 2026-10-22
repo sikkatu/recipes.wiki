@@ -62,9 +62,10 @@ vLLM падает на SM120 (RTX PRO 6000): `assert "pe_dim must be 64 for fp8_
 `scripts/check-hotsplit-tp4.sh <container> <dynamic|static>` — каждый rank должен отчитаться
 `dynamic_hook=ACTIVE` (dynamic) и `hotsplit done`. Затем smoke-тест `/v1/chat/completions`.
 Полные процедуры измерений (TTFT/TPOT, трафик PCIe, проверка гонок под compute-sanitizer):
-см. `RUNNING.md` рецепта.
+см. README рецепта (раздел «Проверка») и check-скрипты.
 
 ## Могу ли я внести вклад?
-Да — см. [CONTRIBUTING.md](https://github.com/sikkatu/recipes/blob/main/CONTRIBUTING.md).
-Контракт: цифрам нужна провенанс, железо — то, что сообщает машина, патчи несут sha256,
-известные ограничения перечислены. Issues и PR приветствуются.
+Да — issues и PR приветствуются в [sikkatu/recipes](https://github.com/sikkatu/recipes).
+Контракт: указывайте точно, что запускалось и на чём, сохраняйте sha256-пины патчей,
+перечисляйте известные ограничения и честно помечайте, что проверено, а что нет.
+Если публикуете что-то на основе этого репозитория — ссылайтесь на него (см. «Атрибуция» в README).

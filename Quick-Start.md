@@ -71,7 +71,7 @@ release like `v0.32.0-cu129-ubuntu2404` may lack the MiMo model files; the launc
 compatibility probe checks for them and refuses to start if they are missing.
 NOTE: this image IS verified on the 4-GPU target host (2026-10-22): weights load, the API answers,
 and generation is coherent. The digest above is the validated one. If you later switch to a
-different build, record its digest in `results/<run-id>/` and treat that run as an experiment.
+different build, record its digest (e.g. in an issue note or your own log) and treat that run as an experiment.
 
 ## 4. Get the model
 
@@ -217,6 +217,7 @@ the FULL Marlin run is **not** — it OOMs at the repack, see Known limits):
 # stop the UVA baseline first -- both use --network host and the same port
 docker stop mimo-pro-tp4-uva && docker rm mimo-pro-tp4-uva
 export HOTSPLIT_DYNAMIC=0          # static first
+export HOTSPLIT_HOT_GIB=30         # PER RANK. Required here: with full UVA offload the default budget is 0 (empty hot set)
 bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit static
 ```
@@ -264,7 +265,7 @@ scripts/manage.sh check       # hotsplit verification, mode follows HOTSPLIT_DYN
   stock placement used", **not** "fit the whole bank" — a whole bank does not fit on one card.
   See [Models & Geometry](Models-and-Geometry) for the arithmetic.
 - **`HOTSPLIT_VRAM_RESERVE_GIB=2` is a floor, not a promise.** Long contexts and concurrency need
-  more — measure with the recipe's `RUNNING.md` procedures.
+  more — measure with the recipe's README "Verify" procedures.
 - The model patch (`PATCH_MODEL_FILES=1`) is verified against `patches/MANIFEST.sha256` before
   launch — do not edit patch files in place.
 - **`PATCH_MODEL_FILES=1` is the default and is load-bearing.** A/B on target hardware
@@ -273,4 +274,4 @@ scripts/manage.sh check       # hotsplit verification, mode follows HOTSPLIT_DYN
   it answers coherently. The stock `load_weights` silently drops fused `qkv_proj`
   weight+`weight_scale_inv` pairs. Do not set `PATCH_MODEL_FILES=0` except to reproduce that bug.
 
-Full measurement procedures: the recipe's `RUNNING.md` and the [FAQ](FAQ).
+Full measurement procedures: the recipe's README and the [FAQ](FAQ).

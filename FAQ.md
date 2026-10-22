@@ -61,9 +61,10 @@ accepted on loopback).
 `scripts/check-hotsplit-tp4.sh <container> <dynamic|static>` — every rank must report
 `dynamic_hook=ACTIVE` (dynamic) and `hotsplit done`. Then smoke-test `/v1/chat/completions`.
 Full measurement procedures (TTFT/TPOT, PCIe traffic, race checks under compute-sanitizer):
-see the recipe's `RUNNING.md`.
+see the recipe's README ("Verify" section) and the check scripts.
 
 ## Can I contribute?
-Yes — see [CONTRIBUTING.md](https://github.com/sikkatu/recipes/blob/main/CONTRIBUTING.md).
-The contract: numbers need provenance, hardware is what the machine reports, patches carry
-sha256, and known limits are listed. Issues and PRs welcome.
+Yes — issues and PRs are welcome at [sikkatu/recipes](https://github.com/sikkatu/recipes).
+The contract: state exactly what ran and on what, keep patch sha256 pins, list known limits,
+and mark honestly what is verified and what is not. If you publish anything derived from this
+repository, reference it (see the Attribution section of the README).
