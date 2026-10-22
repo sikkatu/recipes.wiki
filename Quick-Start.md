@@ -69,8 +69,9 @@ Why this image: the hotsplit patches replace `mimo_v2.py` / `mimo_v2_omni.py` in
 hook `fused_moe/oracle/mxfp4` kernels -- those exist only in recent nightly builds. A stable
 release like `v0.32.0-cu129-ubuntu2404` may lack the MiMo model files; the launcher's
 compatibility probe checks for them and refuses to start if they are missing.
-NOTE: the image is UNVERIFIED on a 4-GPU target host -- treat the first boot as an experiment.
-If you later validate a different build, record its digest in `results/<run-id>/`.
+NOTE: this image IS verified on the 4-GPU target host (2026-10-22): weights load, the API answers,
+and generation is coherent. The digest above is the validated one. If you later switch to a
+different build, record its digest in `results/<run-id>/` and treat that run as an experiment.
 
 ## 4. Get the model
 
