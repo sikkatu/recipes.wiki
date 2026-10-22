@@ -13,7 +13,7 @@
 |---|---|---|
 | `IMAGE` | 必须以 **sha256 digest** 固定 —— 浮动标签被拒绝 | 步骤 3 |
 | `MODEL_REVISION` | 模型**按 id**下载时必需（本地目录不需要） | 模型的 commit SHA |
-| `API_KEY` | **即使 `127.0.0.1` 也必需** —— 只有 `ALLOW_NO_AUTH=1` 可跳过，且仅限回环 | `openssl rand -hex 24` |
+| `API_KEY` | 回环地址上**自动生成**并保存到 `live/api_key`；非回环绑定必须显式提供密钥 | 回环上无需设置 |
 
 ## 0. 检查机器
 
@@ -170,12 +170,18 @@ ls -lah "$MODEL_DIR"
 （上面第 4 步），改为导出 `MODEL_ID` 和 `MODEL_REVISION`（而不是 `MODEL_DIR`），然后启动
 服务器。下载的文件位于
 `~/.cache/huggingface/hub/models--<org>--<name>/snapshots/<SHA>/` —— 服务器加载的就是这个
-快照目录。注意：缓存**不会**随回退一起删除（见 `manage.sh clean-cache`）。
+快照目录。注意：缓存**不会**随回退一起删除（见 `scripts/manage.sh clean-cache`）。
 
-## 5. 生成 API 密钥（必填）
+## 5. API 密钥（自动生成）
+
+**无需任何操作。** 在回环地址（`127.0.0.1`）上，启动脚本会在首次启动时自动生成密钥并保存到
+`live/api_key`（权限 600，已被 `.gitignore` 忽略）。密钥在重启后自动复用 —— 无需手动创建
+或导出。`check-tp4-api.sh` 和 `manage.sh` 会自动读取该文件。
+
+如果服务器监听**非回环地址**，密钥是必需的 —— 请显式设置：
 
 ```bash
-export API_KEY="$(openssl rand -hex 24)"
+export API_KEY="$(openssl rand -hex 24)"    # 请记下来 —— 发送 API 请求时要用
 ```
 
 纯回环调试可以用 `ALLOW_NO_AUTH=1 BIND=127.0.0.1` 代替 —— 其他任何绑定都必须有密钥。
@@ -186,10 +192,9 @@ export API_KEY="$(openssl rand -hex 24)"
 
 ```bash
 export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"   # 来自步骤 3
-export API_KEY="$(openssl rand -hex 24)"                       # 来自步骤 5
 export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=96
-bash scripts/run-tp4-uva.sh
-bash scripts/check-tp4-api.sh   # 等待 /v1/models，发送一次 chat 请求（使用 $API_KEY）
+bash scripts/run-tp4-uva.sh          # API 密钥自动生成并保存到 live/api_key
+bash scripts/check-tp4-api.sh        # 等待 /v1/models，发送一次 chat 请求（密钥自动读取）
 ```
 
 基线健康后才试 hotsplit（**尚未在目标 4-GPU 主机上验证**）：
@@ -225,15 +230,15 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
 首次成功启动后，不必再记 docker 参数和环境变量：
 
 ```bash
-./manage.sh status      # 容器、GPU、API 可达性 —— 一屏看清
-./manage.sh logs        # 跟随服务器日志
-./manage.sh stop        # 停止并删除服务器容器
-./manage.sh start       # 再次启动（HOTSPLIT_DYNAMIC 取自 env 或 tp4.env）
-./manage.sh restart     # stop + start，采纳修改后的 tp4.env
-./manage.sh update      # git pull + 重启
-./manage.sh rollback    # 容器级回退（只删除容器）
-./manage.sh clean-cache # 显示 HF 缓存大小，仅在明确确认后删除
-./manage.sh check       # hotsplit 验证，模式跟随 HOTSPLIT_DYNAMIC
+scripts/manage.sh status      # 容器、GPU、API 可达性 —— 一屏看清
+scripts/manage.sh logs        # 跟随服务器日志
+scripts/manage.sh stop        # 停止并删除服务器容器
+scripts/manage.sh start       # 再次启动（HOTSPLIT_DYNAMIC 取自 env 或 tp4.env）
+scripts/manage.sh restart     # stop + start，采纳修改后的 tp4.env
+scripts/manage.sh update      # git pull + 重启
+scripts/manage.sh rollback    # 容器级回退（只删除容器）
+scripts/manage.sh clean-cache # 显示 HF 缓存大小，仅在明确确认后删除
+scripts/manage.sh check       # hotsplit 验证，模式跟随 HOTSPLIT_DYNAMIC
 ```
 
 `manage.sh` 是配方启动脚本的薄封装 —— 如果你创建了 `./tp4.env`（复制 `tp4.env.example`）它会

@@ -13,7 +13,7 @@ the launcher refuses to start without them, and that is by design.
 |---|---|---|
 | `IMAGE` | Must be pinned by **sha256 digest** — floating tags are refused | step 3 |
 | `MODEL_REVISION` | Required when the model is fetched **by id** (not from a local dir) | the model's commit SHA |
-| `API_KEY` | Required **even on `127.0.0.1`** — only `ALLOW_NO_AUTH=1` skips it, and only on loopback | `openssl rand -hex 24` |
+| `API_KEY` | On loopback it is **auto-generated** and saved to `live/api_key`; for a non-loopback bind an explicit key is mandatory | not needed on loopback |
 
 ## 0. Check the machine
 
@@ -174,16 +174,23 @@ but then `MODEL_REVISION` (a 40-hex SHA) is **mandatory** — the launcher refus
 Get the SHA the same way (step 4 above), export `MODEL_ID` and `MODEL_REVISION` instead of
 `MODEL_DIR`, and start the server. The cached files live under
 `~/.cache/huggingface/hub/models--<org>--<name>/snapshots/<SHA>/` — that snapshot directory is
-what the server loads. Note the cache is **not** wiped by rollback (see `manage.sh clean-cache`).
+what the server loads. Note the cache is **not** wiped by rollback (see `scripts/manage.sh clean-cache`).
 
-## 5. Generate an API key (mandatory)
+## 5. API key (generated automatically)
+
+**There is nothing to do.** On a loopback address (`127.0.0.1`) the launcher generates a key on
+the first start and saves it to `live/api_key` (mode 600, covered by `.gitignore`). The key is
+reused across restarts — you never create or export it yourself. `check-tp4-api.sh` and
+`manage.sh` read it from there automatically.
+
+If the server listens on a **non-loopback address**, a key is mandatory — set one explicitly:
 
 ```bash
-export API_KEY="$(openssl rand -hex 24)"
+export API_KEY="$(openssl rand -hex 24)"    # write it down -- you will need it for API calls
 ```
 
-For loopback-only debug you may instead run with `ALLOW_NO_AUTH=1 BIND=127.0.0.1` — but a key is
-required for every other bind.
+For loopback-only debug without auth you may run with `ALLOW_NO_AUTH=1 BIND=127.0.0.1` — but a
+key is required for every other bind.
 
 ## 6. First run — safe baseline (stock vLLM + UVA)
 
@@ -191,10 +198,9 @@ Start with the unchanged baseline and a **small** context:
 
 ```bash
 export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"   # from step 3
-export API_KEY="$(openssl rand -hex 24)"                       # from step 5
 export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=96
-bash scripts/run-tp4-uva.sh
-bash scripts/check-tp4-api.sh   # waits for /v1/models, sends one chat request (uses $API_KEY)
+bash scripts/run-tp4-uva.sh          # the API key is auto-generated and saved to live/api_key
+bash scripts/check-tp4-api.sh        # waits for /v1/models, sends one chat request (reads the key itself)
 ```
 
 Only when the baseline is healthy, try hotsplit (it is **not verified on a 4-GPU target host yet**):
@@ -230,15 +236,15 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
 After the first successful launch you do not need to remember docker flags and env variables:
 
 ```bash
-./manage.sh status      # containers, GPUs, API reachability — one screen
-./manage.sh logs        # follow the server log
-./manage.sh stop        # stop and remove the server container
-./manage.sh start       # start again (HOTSPLIT_DYNAMIC from env or tp4.env)
-./manage.sh restart     # stop + start, picks up a changed tp4.env
-./manage.sh update      # git pull + restart
-./manage.sh rollback    # container-level rollback (removes the container only)
-./manage.sh clean-cache # show the HF cache size, delete only after explicit confirmation
-./manage.sh check       # hotsplit verification, mode follows HOTSPLIT_DYNAMIC
+scripts/manage.sh status      # containers, GPUs, API reachability — one screen
+scripts/manage.sh logs        # follow the server log
+scripts/manage.sh stop        # stop and remove the server container
+scripts/manage.sh start       # start again (HOTSPLIT_DYNAMIC from env or tp4.env)
+scripts/manage.sh restart     # stop + start, picks up a changed tp4.env
+scripts/manage.sh update      # git pull + restart
+scripts/manage.sh rollback    # container-level rollback (removes the container only)
+scripts/manage.sh clean-cache # show the HF cache size, delete only after explicit confirmation
+scripts/manage.sh check       # hotsplit verification, mode follows HOTSPLIT_DYNAMIC
 ```
 
 `manage.sh` is a thin wrapper over the recipe launchers — it sources `./tp4.env` if you created one

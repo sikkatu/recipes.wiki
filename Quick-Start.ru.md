@@ -13,7 +13,7 @@
 |---|---|---|
 | `IMAGE` | Обязательно с **sha256 digest** — плавающие теги отклоняются | шаг 3 |
 | `MODEL_REVISION` | Обязателен при загрузке модели **по id** (не из локальной папки) | commit SHA модели |
-| `API_KEY` | Требуется **даже на `127.0.0.1`** — только `ALLOW_NO_AUTH=1` отключает его, и только на loopback | `openssl rand -hex 24` |
+| `API_KEY` | На loopback генерируется **автоматически** и сохраняется в `live/api_key`; для внешнего bind — обязателен явный ключ | не требуется на loopback |
 
 ## 0. Проверить машину
 
@@ -172,16 +172,23 @@ ls -lah "$MODEL_DIR"
 SHA тем же способом (шаг 4 выше), экспортируйте `MODEL_ID` и `MODEL_REVISION` вместо `MODEL_DIR`
 и запустите сервер. Скачанные файлы окажутся в
 `~/.cache/huggingface/hub/models--<org>--<name>/snapshots/<SHA>/` — именно этот каталог сервер и
-загрузит. Обратите внимание: кэш **не** удаляется при откате (см. `manage.sh clean-cache`).
+загрузит. Обратите внимание: кэш **не** удаляется при откате (см. `scripts/manage.sh clean-cache`).
 
-## 5. Сгенерировать API-ключ (обязательно)
+## 5. API-ключ (создаётся автоматически)
+
+**Ничего делать не нужно.** На loopback-адресе (`127.0.0.1`) лаунчер сам сгенерирует ключ при
+первом запуске и сохранит его в `live/api_key` (права 600, файл в `.gitignore`). Ключ
+переиспользуется при перезапусках — вручную его создавать или экспортировать не нужно.
+`check-tp4-api.sh` и `manage.sh` читают его оттуда автоматически.
+
+Если сервер слушает **внешний адрес** (не loopback) — ключ обязателен, задайте его явно:
 
 ```bash
-export API_KEY="$(openssl rand -hex 24)"
+export API_KEY="$(openssl rand -hex 24)"    # запишите себе — пригодится для API-запросов
 ```
 
-Для loopback-отладки можно вместо этого запустить с `ALLOW_NO_AUTH=1 BIND=127.0.0.1` —
-но для любого другого адреса ключ обязателен.
+Для loopback-отладки без авторизации можно запустить с `ALLOW_NO_AUTH=1 BIND=127.0.0.1` —
+но для любого другого адреса ключ обязателен всегда.
 
 ## 6. Первый запуск — безопасный baseline (стоковый vLLM + UVA)
 
@@ -189,10 +196,9 @@ export API_KEY="$(openssl rand -hex 24)"
 
 ```bash
 export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"   # из шага 3
-export API_KEY="$(openssl rand -hex 24)"                       # из шага 5
 export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=96
-bash scripts/run-tp4-uva.sh
-bash scripts/check-tp4-api.sh   # ждёт /v1/models, шлёт один chat-запрос (использует $API_KEY)
+bash scripts/run-tp4-uva.sh          # API-ключ создастся сам и сохранится в live/api_key
+bash scripts/check-tp4-api.sh        # ждёт /v1/models, шлёт один chat-запрос (ключ берёт сам)
 ```
 
 Только когда baseline здоров, пробуйте hotsplit (**не проверен на целевом 4-GPU хосте**):
@@ -228,15 +234,15 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
 После первого успешного запуска не нужно помнить docker-флаги и переменные окружения:
 
 ```bash
-./manage.sh status      # контейнеры, GPU, доступность API — одним экраном
-./manage.sh logs        # следить за логом сервера
-./manage.sh stop        # остановить и удалить контейнер
-./manage.sh start       # запустить снова (HOTSPLIT_DYNAMIC из env или tp4.env)
-./manage.sh restart     # stop + start, подхватывает изменённый tp4.env
-./manage.sh update      # git pull + перезапуск
-./manage.sh rollback    # откат на уровне контейнера (удаляет только контейнер)
-./manage.sh clean-cache # показать размер HF-кэша, удалить только после явного подтверждения
-./manage.sh check       # проверка hotsplit, режим следует HOTSPLIT_DYNAMIC
+scripts/manage.sh status      # контейнеры, GPU, доступность API — одним экраном
+scripts/manage.sh logs        # следить за логом сервера
+scripts/manage.sh stop        # остановить и удалить контейнер
+scripts/manage.sh start       # запустить снова (HOTSPLIT_DYNAMIC из env или tp4.env)
+scripts/manage.sh restart     # stop + start, подхватывает изменённый tp4.env
+scripts/manage.sh update      # git pull + перезапуск
+scripts/manage.sh rollback    # откат на уровне контейнера (удаляет только контейнер)
+scripts/manage.sh clean-cache # показать размер HF-кэша, удалить только после явного подтверждения
+scripts/manage.sh check       # проверка hotsplit, режим следует HOTSPLIT_DYNAMIC
 ```
 
 `manage.sh` — тонкая обёртка над лаунчерами рецепта: подхватывает `./tp4.env` (скопируйте
