@@ -192,7 +192,7 @@ export API_KEY="$(openssl rand -hex 24)"    # write it down -- you will need it 
 For loopback-only debug without auth you may run with `ALLOW_NO_AUTH=1 BIND=127.0.0.1` — but a
 key is required for every other bind.
 
-## 6. First run — safe baseline (stock vLLM + UVA)
+## 6. First run — safe baseline (fixed model loader + UVA)
 
 Start with the unchanged baseline and a **small** context. `CPU_OFFLOAD_GB` **must cover the
 whole per-rank expert bank** (MiMo ≈ 123 GiB) — otherwise part of the experts stays in VRAM
@@ -265,5 +265,10 @@ scripts/manage.sh check       # hotsplit verification, mode follows HOTSPLIT_DYN
   more — measure with the recipe's `RUNNING.md` procedures.
 - The model patch (`PATCH_MODEL_FILES=1`) is verified against `patches/MANIFEST.sha256` before
   launch — do not edit patch files in place.
+- **`PATCH_MODEL_FILES=1` is the default and is load-bearing.** A/B on target hardware
+  (2026-10-22, identical weights and flags): with the image's own `mimo_v2.py`
+  (`PATCH_MODEL_FILES=0`) the model emits training-corpus fragments; with the patched loader
+  it answers coherently. The stock `load_weights` silently drops fused `qkv_proj`
+  weight+`weight_scale_inv` pairs. Do not set `PATCH_MODEL_FILES=0` except to reproduce that bug.
 
 Full measurement procedures: the recipe's `RUNNING.md` and the [FAQ](FAQ).

@@ -186,7 +186,7 @@ export API_KEY="$(openssl rand -hex 24)"    # 请记下来 —— 发送 API 请
 
 纯回环调试可以用 `ALLOW_NO_AUTH=1 BIND=127.0.0.1` 代替 —— 其他任何绑定都必须有密钥。
 
-## 6. 首次运行 —— 安全基线（原版 vLLM + UVA）
+## 6. 首次运行 —— 安全基线（修复后的模型加载器 + UVA）
 
 从未改动的基线和**小**上下文开始。`CPU_OFFLOAD_GB` **必须覆盖整个每 rank 专家库**
 （MiMo ≈ 123 GiB）—— 否则部分专家留在 VRAM，Marlin 格式权重转换会 CUDA OOM 失败。
@@ -257,5 +257,9 @@ scripts/manage.sh check       # hotsplit 验证，模式跟随 HOTSPLIT_DYNAMIC
   用配方 `RUNNING.md` 的流程实测。
 - 模型补丁（`PATCH_MODEL_FILES=1`）启动前按 `patches/MANIFEST.sha256` 验证 ——
   不要直接改补丁文件。
+- **`PATCH_MODEL_FILES=1` 是默认值且至关重要。** 目标硬件上的 A/B（2026-10-22，相同权重与参数）：
+  用镜像自带的 `mimo_v2.py`（`PATCH_MODEL_FILES=0`）时模型输出训练语料片段；用补丁后的加载器时
+  输出连贯文本。原版 `load_weights` 会静默丢失 fused `qkv_proj` 的 weight+`weight_scale_inv` 对。
+  除非为了复现该 bug，请勿设置 `PATCH_MODEL_FILES=0`。
 
 完整测量流程：配方的 `RUNNING.md` 和 [FAQ](FAQ.zh)。
