@@ -255,7 +255,7 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
 scripts/manage.sh status      # контейнеры, GPU, доступность API — одним экраном
 scripts/manage.sh logs        # следить за логом сервера
 scripts/manage.sh stop        # остановить и удалить контейнер
-scripts/manage.sh start       # запустить снова (HOTSPLIT_DYNAMIC из env или tp4.env)
+scripts/manage.sh start       # запустить снова (проверенные умолчания: HOTSPLIT_DYNAMIC=0, HOTSPLIT_HOT_GIB=30; переопределяется через env или tp4.env)
 scripts/manage.sh restart     # stop + start, подхватывает изменённый tp4.env
 scripts/manage.sh update      # git pull + перезапуск
 scripts/manage.sh rollback    # откат на уровне контейнера (удаляет только контейнер)
