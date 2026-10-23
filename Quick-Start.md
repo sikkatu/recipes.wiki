@@ -217,6 +217,9 @@ the FULL Marlin run OOMs at the repack, see Known limits):
 ```bash
 # stop the UVA baseline first -- both use --network host and the same port
 docker stop mimo-pro-tp4-uva && docker rm mimo-pro-tp4-uva
+export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"
+export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"
+export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
 export HOTSPLIT_DYNAMIC=0          # static first
 export HOTSPLIT_HOT_GIB=30         # PER RANK. Required here: with full UVA offload the default budget is 0 (empty hot set)
 bash scripts/run-tp4-hotsplit.sh
@@ -227,7 +230,11 @@ Then the dynamic experiment (separate run):
 
 ```bash
 docker stop mimo-pro-tp4-hotsplit && docker rm mimo-pro-tp4-hotsplit
-HOTSPLIT_DYNAMIC=1 bash scripts/run-tp4-hotsplit.sh
+export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"
+export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"
+export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
+export HOTSPLIT_DYNAMIC=1 HOTSPLIT_HOT_GIB=30
+bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
 ```
 

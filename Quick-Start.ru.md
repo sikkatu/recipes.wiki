@@ -216,6 +216,9 @@ bash scripts/check-tp4-api.sh        # ждёт /v1/models, шлёт один ch
 ```bash
 # сначала остановить UVA baseline — оба используют --network host и один порт
 docker stop mimo-pro-tp4-uva && docker rm mimo-pro-tp4-uva
+export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"
+export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"
+export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
 export HOTSPLIT_DYNAMIC=0          # сначала static
 export HOTSPLIT_HOT_GIB=30         # НА RANK. Обязательно: при полной UVA-выгрузке бюджет по умолчанию равен 0 (пустой hot-набор)
 bash scripts/run-tp4-hotsplit.sh
@@ -226,7 +229,11 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit static
 
 ```bash
 docker stop mimo-pro-tp4-hotsplit && docker rm mimo-pro-tp4-hotsplit
-HOTSPLIT_DYNAMIC=1 bash scripts/run-tp4-hotsplit.sh
+export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"
+export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"
+export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
+export HOTSPLIT_DYNAMIC=1 HOTSPLIT_HOT_GIB=30
+bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
 ```
 
