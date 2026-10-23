@@ -240,17 +240,21 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
   短请求无法产生更新。
 
 ## 双路主机上的 NUMA 绑定
-在多路主机上（或 VM 模拟双路但 GPU 的 `numa_node=-1`），启动前显式设置映射：
+在裸金属双路主机上，启动前显式设置映射：
 ```bash
 export HOTSPLIT_NUMA_MAP="0:0,1:0,2:1,3:1"   # gpu:node 配对 —— 用 numactl --hardware 检查拓扑
 ```
-每个 vLLM worker 将绑定到其 GPU 所在的 socket，冷专家从主机固定内存的读取保持在本 socket 内。
+在 VM（Proxmox 等）中情况不同：`nvidia-smi topo -m` 通常显示所有 GPU 走 `PHB`，
+`GPU NUMA ID: N/A` —— VM 不暴露 GPU 的物理 socket 归属。**不要猜测映射**：错误的映射
+会把 worker 绑到错误的 socket，反而更糟。不设置它是正确且安全的：`numa_bind` 会跳过
+绑定，冷专家读取正常工作。物理布局请在**宿主机**（Proxmox）上用 `numactl --hardware`
+和 `lstopo` 查看，而不是在 VM 内。
 
 ## 测量工具
 ```bash
 bash scripts/load-test.sh 5            # 5 轮 × 10 个主题，按主题 tok/s + hit-rate 演变
 bash scripts/quality-compare.sh        # 5 个固定查询；每个服务器各跑一次并 diff
-bash scripts/check-prefix-cache.sh     # 前缀缓存命中率 + tok/s（读 /metrics 计数器）
+bash scripts/check-prefix-cache.sh     # 前缀缓存命中率 + tok/s（/metrics 计数器或引擎日志）
 ```
 
 ## 长上下文与前缀缓存

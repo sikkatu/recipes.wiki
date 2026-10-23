@@ -250,19 +250,22 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
   steps (`HOTSPLIT_DYN_STEPS`): short requests cannot produce an update.
 
 ## NUMA pinning on dual-socket hosts
-On a multi-socket host (or a VM that emulates two sockets but reports `numa_node=-1`
-for the GPUs) set the map explicitly before launching:
+On a bare-metal dual-socket host, set the map explicitly before launching:
 ```bash
 export HOTSPLIT_NUMA_MAP="0:0,1:0,2:1,3:1"   # gpu:node pairs — check your topology with numactl --hardware
 ```
-Each vLLM worker is then pinned to the socket its GPU hangs off, so cold-expert reads
-from pinned host memory stay on-socket.
+In a VM (Proxmox etc.) the situation is different: `nvidia-smi topo -m` typically shows
+all GPUs on `PHB` with `GPU NUMA ID: N/A` — the VM does not expose which socket each GPU
+is physically on. **Do not guess the map**: a wrong map pins workers to the wrong socket
+and makes things worse. Leaving it unset is correct and safe — `numa_bind` skips binding
+and cold-expert reads work the same. To learn the physical layout, run `numactl --hardware`
+and `lstopo` on the **host** (Proxmox), not inside the VM.
 
 ## Measurement tools
 ```bash
 bash scripts/load-test.sh 5            # 5 rounds x 10 topics, prints tok/s per topic + hit-rate evolution
 bash scripts/quality-compare.sh        # 5 fixed queries; run once per server and diff the outputs
-bash scripts/check-prefix-cache.sh     # prefix-cache hit rate + tok/s (reads /metrics counters)
+bash scripts/check-prefix-cache.sh     # prefix-cache hit rate + tok/s (/metrics counters or engine log)
 ```
 
 ## Long context and prefix caching
