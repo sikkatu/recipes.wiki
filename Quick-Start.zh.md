@@ -202,7 +202,7 @@ bash scripts/run-tp4-uva.sh          # API 密钥自动生成并保存到 live/a
 bash scripts/check-tp4-api.sh        # 等待 /v1/models，发送一次 chat 请求（密钥自动读取）
 ```
 
-基线健康后才试 hotsplit（dry-run 已在目标主机上验证；humming 完整运行可拆分全部层 —— 输出质量仍是实验性的，请先验证；完整 Marlin 运行在重打包时 OOM，见「已知限制」）：
+基线健康后才试 hotsplit（2026-10-23 已在目标主机上端到端验证：全部 69 层在 4 个 rank 上拆分，smoke 测试连贯；投产前请做更长的质量检查；完整 Marlin 运行在重打包时 OOM，见「已知限制」）：
 
 ```bash
 # 先停止 UVA 基线 —— 两者都用 --network host 和同一端口

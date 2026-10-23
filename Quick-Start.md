@@ -210,8 +210,8 @@ bash scripts/run-tp4-uva.sh          # the API key is auto-generated and saved t
 bash scripts/check-tp4-api.sh        # waits for /v1/models, sends one chat request (reads the key itself)
 ```
 
-Only when the baseline is healthy, try hotsplit (dry-run verified on the target host; the full
-humming run splits all layers — its output quality is still EXPERIMENTAL, verify before use;
+Only when the baseline is healthy, try hotsplit (verified end-to-end on the target host 2026-10-23:
+all 69 layers split on 4 ranks, smoke test coherent; run longer quality checks before production;
 the FULL Marlin run OOMs at the repack, see Known limits):
 
 ```bash
