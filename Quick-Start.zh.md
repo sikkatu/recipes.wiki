@@ -216,7 +216,7 @@ bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit static
 ```
 
-然后是 dynamic 实验（单独一次运行）：
+然后是 dynamic 模式（2026-10-23 已在目标硬件上验证，单独一次运行）：
 
 ```bash
 docker stop mimo-pro-tp4-hotsplit && docker rm mimo-pro-tp4-hotsplit
@@ -236,7 +236,15 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
   真实流量后加 `expect-progress`（第 3 个参数或 `EXPECT_PROGRESS=1`）：零进度即 FAIL
   并返回非零退出码，而不是静默 WARN。
   真实流量后 `hotsplit dynamic update` 计数必须非零；生成之前计数为零是正常的 —— 它
-  什么也证明不了。
+  什么也证明不了。规划窗口为 2000 个引擎 step（`HOTSPLIT_DYN_STEPS`）：
+  短请求无法产生更新。
+
+## 长上下文与前缀缓存
+- **1M token**：模型支持 `max_position_embeddings=1048576`。设置
+  `MAX_MODEL_LEN=1048576`、`KV_CACHE_DTYPE=fp8`（KV 约 6.9 GiB/卡）和
+  `MAX_NUM_BATCHED_TOKENS=8192`（长 prefill）。
+- **Prefix caching 默认开启** —— 重复前缀（系统提示、对话历史）从 KV 缓存提供，
+  即云服务商的「便宜缓存 token」机制。验证：`bash scripts/check-prefix-cache.sh`。
 
 ## 日常命令（`scripts/manage.sh`）
 

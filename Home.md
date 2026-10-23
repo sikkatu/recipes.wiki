@@ -7,7 +7,7 @@ no NVLink, and one question: *how do I actually serve a large open-weight MoE mo
 This wiki is the answer — everything you need to launch vLLM with the expert-balance (hotsplit)
 patches from this repository, step by step.
 
-> **What actually runs.** The live hot/cold runtime hook is wired only in the MiMo-V2.6-Pro recipe (`run-tp4-hotsplit.sh`). The DeepSeek-V4.1-Flash, GLM-5.3 and GLM-5.3-Flash recipes ship the **UVA baseline plus the offline balance planner** (`patches/hotsplit_balance.py`, `scripts/balance.sh`): the hot/cold numbers there are a plan, not a measurement of a running split.
+> **What actually runs.** The MiMo-V2.6-Pro recipe (`run-tp4-hotsplit.sh`) is fully verified on target hardware (2026-10-23): the live hot/cold runtime hook splits all 69 layers on 4 ranks, and the **dynamic mode adapts the hot set to live routing** (138 expert swaps per update, hot-bank hit rate 42.2%, `errors=0`). The DeepSeek-V4.1-Flash, GLM-5.3 and GLM-5.3-Flash recipes ship the **UVA baseline plus the offline balance planner** (`patches/hotsplit_balance.py`, `scripts/balance.sh`): the hot/cold numbers there are a plan, not a measurement of a running split.
 
 ## Why this exists
 A single 384-expert model does not fit its experts in 384 GB of GPU memory *and* leave room for

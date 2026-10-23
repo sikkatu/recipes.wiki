@@ -226,7 +226,7 @@ bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit static
 ```
 
-Then the dynamic experiment (separate run):
+Then dynamic mode (verified on target hardware 2026-10-23, separate run):
 
 ```bash
 docker stop mimo-pro-tp4-hotsplit && docker rm mimo-pro-tp4-hotsplit
@@ -246,7 +246,16 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
   After real traffic add `expect-progress` (3rd arg or `EXPECT_PROGRESS=1`): zero dynamic
   progress then becomes a FAIL with non-zero exit, not a silent WARN.
   After real traffic the `hotsplit dynamic update` count must be non-zero; before generation a
-  zero count is normal — it proves nothing either way.
+  zero count is normal — it proves nothing either way. The planning window is 2000 engine
+  steps (`HOTSPLIT_DYN_STEPS`): short requests cannot produce an update.
+
+## Long context and prefix caching
+- **1M tokens**: the model supports `max_position_embeddings=1048576`. Set
+  `MAX_MODEL_LEN=1048576`, `KV_CACHE_DTYPE=fp8` (~6.9 GiB/GPU KV) and
+  `MAX_NUM_BATCHED_TOKENS=8192` (long prefill).
+- **Prefix caching is ON by default** — repeated prefixes (system prompts, chat
+  history) are served from KV cache, the "cheap cached tokens" behaviour of cloud
+  providers. Verify with `bash scripts/check-prefix-cache.sh`.
 
 ## Day-to-day commands (`scripts/manage.sh`)
 

@@ -225,7 +225,7 @@ bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit static
 ```
 
-Затем dynamic-эксперимент (отдельный запуск):
+Затем dynamic-режим (проверен на целевом железе 2026-10-23, отдельный запуск):
 
 ```bash
 docker stop mimo-pro-tp4-hotsplit && docker rm mimo-pro-tp4-hotsplit
@@ -245,7 +245,16 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
   rank. После реального трафика добавьте `expect-progress` (3-й аргумент или `EXPECT_PROGRESS=1`):
   отсутствие прогресса станет FAIL с ненулевым кодом, а не молчаливым WARN.
   rank. После реального трафика счётчик `hotsplit dynamic update` должен быть ненулевым; до
-  генерации нулевой счётчик нормален — он ничего не доказывает.
+  генерации нулевой счётчик нормален — он ничего не доказывает. Окно планировщика —
+  2000 шагов движка (`HOTSPLIT_DYN_STEPS`): короткие запросы не дают обновлений, это нормально.
+
+## Длинный контекст и кэш префиксов
+- **1M токенов**: модель поддерживает `max_position_embeddings=1048576`. Задайте
+  `MAX_MODEL_LEN=1048576`, `KV_CACHE_DTYPE=fp8` (KV ~6.9 GiB/GPU) и
+  `MAX_NUM_BATCHED_TOKENS=8192` (длинный prefill).
+- **Prefix caching включён по умолчанию** — повторяющиеся префиксы (системный промпт,
+  история диалога) берутся из KV-кэша, как «дешёвые кэшированные токены» у облачных
+  провайдеров. Проверка: `bash scripts/check-prefix-cache.sh`.
 
 ## Повседневные команды (`scripts/manage.sh`)
 
