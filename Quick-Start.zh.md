@@ -239,9 +239,24 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
   什么也证明不了。规划窗口为 2000 个引擎 step（`HOTSPLIT_DYN_STEPS`）：
   短请求无法产生更新。
 
+## 双路主机上的 NUMA 绑定
+在多路主机上（或 VM 模拟双路但 GPU 的 `numa_node=-1`），启动前显式设置映射：
+```bash
+export HOTSPLIT_NUMA_MAP="0:0,1:0,2:1,3:1"   # gpu:node 配对 —— 用 numactl --hardware 检查拓扑
+```
+每个 vLLM worker 将绑定到其 GPU 所在的 socket，冷专家从主机固定内存的读取保持在本 socket 内。
+
+## 测量工具
+```bash
+bash scripts/load-test.sh 5            # 5 轮 × 10 个主题，按主题 tok/s + hit-rate 演变
+bash scripts/quality-compare.sh        # 5 个固定查询；每个服务器各跑一次并 diff
+bash scripts/check-prefix-cache.sh     # 前缀缓存命中率 + tok/s（读 /metrics 计数器）
+```
+
 ## 长上下文与前缀缓存
 - **1M token**：模型支持 `max_position_embeddings=1048576`。设置
-  `MAX_MODEL_LEN=1048576`、`KV_CACHE_DTYPE=fp8`（KV 约 6.9 GiB/卡）和
+  `MAX_MODEL_LEN=1048576`、`KV_CACHE_DTYPE=bf16`（KV 约 13.5 GiB/卡 —— 预算足够，
+  全精度；仅需余量时用 fp8 约 6.8 GiB）和
   `MAX_NUM_BATCHED_TOKENS=8192`（长 prefill）。
 - **Prefix caching 默认开启** —— 重复前缀（系统提示、对话历史）从 KV 缓存提供，
   即云服务商的「便宜缓存 token」机制。验证：`bash scripts/check-prefix-cache.sh`。

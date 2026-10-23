@@ -249,9 +249,26 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
   zero count is normal — it proves nothing either way. The planning window is 2000 engine
   steps (`HOTSPLIT_DYN_STEPS`): short requests cannot produce an update.
 
+## NUMA pinning on dual-socket hosts
+On a multi-socket host (or a VM that emulates two sockets but reports `numa_node=-1`
+for the GPUs) set the map explicitly before launching:
+```bash
+export HOTSPLIT_NUMA_MAP="0:0,1:0,2:1,3:1"   # gpu:node pairs — check your topology with numactl --hardware
+```
+Each vLLM worker is then pinned to the socket its GPU hangs off, so cold-expert reads
+from pinned host memory stay on-socket.
+
+## Measurement tools
+```bash
+bash scripts/load-test.sh 5            # 5 rounds x 10 topics, prints tok/s per topic + hit-rate evolution
+bash scripts/quality-compare.sh        # 5 fixed queries; run once per server and diff the outputs
+bash scripts/check-prefix-cache.sh     # prefix-cache hit rate + tok/s (reads /metrics counters)
+```
+
 ## Long context and prefix caching
 - **1M tokens**: the model supports `max_position_embeddings=1048576`. Set
-  `MAX_MODEL_LEN=1048576`, `KV_CACHE_DTYPE=fp8` (~6.9 GiB/GPU KV) and
+  `MAX_MODEL_LEN=1048576`, `KV_CACHE_DTYPE=bf16` (~13.5 GiB/GPU KV — fits the budget,
+  full precision; use fp8 (~6.8 GiB) only if you need the headroom) and
   `MAX_NUM_BATCHED_TOKENS=8192` (long prefill).
 - **Prefix caching is ON by default** — repeated prefixes (system prompts, chat
   history) are served from KV cache, the "cheap cached tokens" behaviour of cloud
