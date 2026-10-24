@@ -196,8 +196,7 @@ export API_KEY="$(openssl rand -hex 24)"    # 请记下来 —— 发送 API 请
 
 ```bash
 export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"   # 来自步骤 3
-export MAX_MODEL_LEN=16384
-export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85   # 整个专家库（~123 GiB/rank）放入 UVA
+export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85   # MAX_MODEL_LEN 默认 1048576（1M 上下文）   # 整个专家库（~123 GiB/rank）放入 UVA
 bash scripts/run-tp4-uva.sh          # API 密钥自动生成并保存到 live/api_key
 bash scripts/check-tp4-api.sh        # 等待 /v1/models，发送一次 chat 请求（密钥自动读取）
 ```
@@ -209,7 +208,7 @@ bash scripts/check-tp4-api.sh        # 等待 /v1/models，发送一次 chat 请
 docker stop mimo-pro-tp4-uva && docker rm mimo-pro-tp4-uva
 export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"
 export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"
-export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
+export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
 export HOTSPLIT_DYNAMIC=0          # 先 static
 export HOTSPLIT_HOT_GIB=30         # 每 rank。必须设置：完整 UVA 卸载时默认预算是 0（空 hot 集合）
 bash scripts/run-tp4-hotsplit.sh
@@ -222,7 +221,7 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit static
 docker stop mimo-pro-tp4-hotsplit && docker rm mimo-pro-tp4-hotsplit
 export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"
 export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"
-export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
+export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
 export HOTSPLIT_DYNAMIC=1 HOTSPLIT_HOT_GIB=30
 bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
@@ -258,10 +257,10 @@ bash scripts/check-prefix-cache.sh     # 前缀缓存命中率 + tok/s（/metric
 ```
 
 ## 长上下文与前缀缓存
-- **1M token**：模型支持 `max_position_embeddings=1048576`。设置
-  `MAX_MODEL_LEN=1048576`、`KV_CACHE_DTYPE=bf16`（KV 约 13.5 GiB/卡 —— 预算足够，
-  全精度；仅需余量时用 fp8 约 6.8 GiB）和
-  `MAX_NUM_BATCHED_TOKENS=8192`（长 prefill）。
+- **1M token 是默认值**：启动脚本以 `MAX_MODEL_LEN=1048576`、
+  `MAX_NUM_BATCHED_TOKENS=8192` 和 `KV_CACHE_DTYPE=bf16` 启动（KV 约 13.5 GiB/卡 ——
+  预算足够，全精度；仅需余量时用 fp8 约 6.8 GiB）。如需更小的 KV 占用可覆盖
+  `MAX_MODEL_LEN=16384`。
 - **Prefix caching 默认开启** —— 重复前缀（系统提示、对话历史）从 KV 缓存提供，
   即云服务商的「便宜缓存 token」机制。验证：`bash scripts/check-prefix-cache.sh`。
 

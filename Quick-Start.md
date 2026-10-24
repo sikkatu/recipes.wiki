@@ -204,8 +204,7 @@ budget is too tight.
 
 ```bash
 export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"   # from step 3
-export MAX_MODEL_LEN=16384
-export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85   # the whole expert bank (~123 GiB/rank) goes to UVA
+export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85   # MAX_MODEL_LEN defaults to 1048576 (1M context)   # the whole expert bank (~123 GiB/rank) goes to UVA
 bash scripts/run-tp4-uva.sh          # the API key is auto-generated and saved to live/api_key
 bash scripts/check-tp4-api.sh        # waits for /v1/models, sends one chat request (reads the key itself)
 ```
@@ -219,7 +218,7 @@ the FULL Marlin run OOMs at the repack, see Known limits):
 docker stop mimo-pro-tp4-uva && docker rm mimo-pro-tp4-uva
 export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"
 export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"
-export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
+export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
 export HOTSPLIT_DYNAMIC=0          # static first
 export HOTSPLIT_HOT_GIB=30         # PER RANK. Required here: with full UVA offload the default budget is 0 (empty hot set)
 bash scripts/run-tp4-hotsplit.sh
@@ -232,7 +231,7 @@ Then dynamic mode (verified on target hardware 2026-10-23, separate run):
 docker stop mimo-pro-tp4-hotsplit && docker rm mimo-pro-tp4-hotsplit
 export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"
 export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"
-export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
+export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
 export HOTSPLIT_DYNAMIC=1 HOTSPLIT_HOT_GIB=30
 bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
@@ -269,10 +268,10 @@ bash scripts/check-prefix-cache.sh     # prefix-cache hit rate + tok/s (/metrics
 ```
 
 ## Long context and prefix caching
-- **1M tokens**: the model supports `max_position_embeddings=1048576`. Set
-  `MAX_MODEL_LEN=1048576`, `KV_CACHE_DTYPE=bf16` (~13.5 GiB/GPU KV — fits the budget,
-  full precision; use fp8 (~6.8 GiB) only if you need the headroom) and
-  `MAX_NUM_BATCHED_TOKENS=8192` (long prefill).
+- **1M tokens is the default**: the launchers start with `MAX_MODEL_LEN=1048576`,
+  `MAX_NUM_BATCHED_TOKENS=8192` and `KV_CACHE_DTYPE=bf16` (~13.5 GiB/GPU KV — fits the
+  budget, full precision; fp8 ~6.8 GiB only if you need the headroom). Override
+  `MAX_MODEL_LEN=16384` for a smaller KV footprint.
 - **Prefix caching is ON by default** — repeated prefixes (system prompts, chat
   history) are served from KV cache, the "cheap cached tokens" behaviour of cloud
   providers. Verify with `bash scripts/check-prefix-cache.sh`.

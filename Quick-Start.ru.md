@@ -202,8 +202,7 @@ UVA = 4 × `CPU_OFFLOAD_GB` (для MiMo это 512 GiB) — выделите в
 
 ```bash
 export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"   # из шага 3
-export MAX_MODEL_LEN=16384
-export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85   # весь банк экспертов (~123 GiB/rank) уходит в UVA
+export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85   # MAX_MODEL_LEN по умолчанию 1048576 (контекст 1M)   # весь банк экспертов (~123 GiB/rank) уходит в UVA
 bash scripts/run-tp4-uva.sh          # API-ключ создастся сам и сохранится в live/api_key
 bash scripts/check-tp4-api.sh        # ждёт /v1/models, шлёт один chat-запрос (ключ берёт сам)
 ```
@@ -218,7 +217,7 @@ bash scripts/check-tp4-api.sh        # ждёт /v1/models, шлёт один ch
 docker stop mimo-pro-tp4-uva && docker rm mimo-pro-tp4-uva
 export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"
 export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"
-export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
+export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
 export HOTSPLIT_DYNAMIC=0          # сначала static
 export HOTSPLIT_HOT_GIB=30         # НА RANK. Обязательно: при полной UVA-выгрузке бюджет по умолчанию равен 0 (пустой hot-набор)
 bash scripts/run-tp4-hotsplit.sh
@@ -231,7 +230,7 @@ bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit static
 docker stop mimo-pro-tp4-hotsplit && docker rm mimo-pro-tp4-hotsplit
 export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"
 export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"
-export MAX_MODEL_LEN=16384 CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
+export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
 export HOTSPLIT_DYNAMIC=1 HOTSPLIT_HOT_GIB=30
 bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
@@ -268,10 +267,10 @@ bash scripts/check-prefix-cache.sh     # доля попаданий в кэш +
 ```
 
 ## Длинный контекст и кэш префиксов
-- **1M токенов**: модель поддерживает `max_position_embeddings=1048576`. Задайте
-  `MAX_MODEL_LEN=1048576`, `KV_CACHE_DTYPE=bf16` (KV ~13.5 GiB/GPU — влезает в бюджет,
-  полная точность; fp8 ~6.8 GiB — только если нужен запас) и
-  `MAX_NUM_BATCHED_TOKENS=8192` (длинный prefill).
+- **1M токенов — по умолчанию**: лаунчеры стартуют с `MAX_MODEL_LEN=1048576`,
+  `MAX_NUM_BATCHED_TOKENS=8192` и `KV_CACHE_DTYPE=bf16` (KV ~13.5 GiB/GPU — влезает в
+  бюджет, полная точность; fp8 ~6.8 GiB — только если нужен запас). Для меньшего
+  KV-следа переопределите `MAX_MODEL_LEN=16384`.
 - **Prefix caching включён по умолчанию** — повторяющиеся префиксы (системный промпт,
   история диалога) берутся из KV-кэша, как «дешёвые кэшированные токены» у облачных
   провайдеров. Проверка: `bash scripts/check-prefix-cache.sh`.
