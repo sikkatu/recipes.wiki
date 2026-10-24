@@ -293,7 +293,10 @@ scripts/manage.sh check       # hotsplit verification, mode follows HOTSPLIT_DYN
 ```
 
 `manage.sh` is a thin wrapper over the recipe launchers — it sources `./tp4.env` if you created one
-(copy `tp4.env.example`), and environment values you already exported win over the file.
+(copy `tp4.env.example`), and environment values you already exported win over the file. The launchers
+read `./tp4.env` themselves too. `tp4.env.example` documents EVERY knob in one place -- including
+`BIND=0.0.0.0` for reaching the API from another machine/subnet (the default `BIND=127.0.0.1` answers
+only on the server itself; ping working does not imply the port is reachable).
 
 ## Known sharp edges (from real review)
 
