@@ -283,7 +283,8 @@ scripts/manage.sh check       # hotsplit 验证，模式跟随 HOTSPLIT_DYNAMIC
 `manage.sh` 是配方启动脚本的薄封装 —— 如果你创建了 `./tp4.env`（复制 `tp4.env.example`）它会
 加载，而已导出的环境变量优先于文件。启动脚本本身也会读取 `./tp4.env`。`tp4.env.example` 在一处
 记录了所有变量 —— 包括从其他机器/子网访问 API 用的 `BIND=0.0.0.0`（默认 `BIND=127.0.0.1` 只在服务器
-本机响应；ping 通不代表端口可达）。
+本机响应；ping 通不代表端口可达）。附有俄文和中文翻译：`tp4.env.example.ru` / `tp4.env.example.zh`
+（注释已翻译，变量完全一致 —— 选您能读的那个文件即可）。
 
 ## 已知的坑（来自真实评审）
 

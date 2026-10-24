@@ -296,7 +296,9 @@ scripts/manage.sh check       # hotsplit verification, mode follows HOTSPLIT_DYN
 (copy `tp4.env.example`), and environment values you already exported win over the file. The launchers
 read `./tp4.env` themselves too. `tp4.env.example` documents EVERY knob in one place -- including
 `BIND=0.0.0.0` for reaching the API from another machine/subnet (the default `BIND=127.0.0.1` answers
-only on the server itself; ping working does not imply the port is reachable).
+only on the server itself; ping working does not imply the port is reachable). Russian and Chinese
+translations ship alongside: `tp4.env.example.ru` / `tp4.env.example.zh` (translated comments,
+identical variables -- pick the one you can read).
 
 ## Known sharp edges (from real review)
 
