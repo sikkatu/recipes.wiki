@@ -284,7 +284,7 @@ After the first successful launch you do not need to remember docker flags and e
 scripts/manage.sh status      # containers, GPUs, API reachability — one screen
 scripts/manage.sh logs        # follow the server log
 scripts/manage.sh stop        # stop and remove the server container
-scripts/manage.sh start       # start again (verified defaults: HOTSPLIT_DYNAMIC=0, HOTSPLIT_HOT_GIB=30; override via env or tp4.env)
+scripts/manage.sh start       # start again (defaults: HOTSPLIT_DYNAMIC=1 dynamic, HOTSPLIT_HOT_GIB=30; override via env or tp4.env; HOTSPLIT_DYNAMIC=0 = static)
 scripts/manage.sh restart     # stop + start, picks up a changed tp4.env
 scripts/manage.sh update      # git pull + restart
 scripts/manage.sh rollback    # container-level rollback (removes the container only)

@@ -272,7 +272,7 @@ bash scripts/check-prefix-cache.sh     # 前缀缓存命中率 + tok/s（/metric
 scripts/manage.sh status      # 容器、GPU、API 可达性 —— 一屏看清
 scripts/manage.sh logs        # 跟随服务器日志
 scripts/manage.sh stop        # 停止并删除服务器容器
-scripts/manage.sh start       # 再次启动（已验证的默认值：HOTSPLIT_DYNAMIC=0, HOTSPLIT_HOT_GIB=30；可通过 env 或 tp4.env 覆盖）
+scripts/manage.sh start       # 再次启动（默认值：HOTSPLIT_DYNAMIC=1 动态，HOTSPLIT_HOT_GIB=30；可通过 env 或 tp4.env 覆盖；HOTSPLIT_DYNAMIC=0 = 静态）
 scripts/manage.sh restart     # stop + start，采纳修改后的 tp4.env
 scripts/manage.sh update      # git pull + 重启
 scripts/manage.sh rollback    # 容器级回退（只删除容器）
