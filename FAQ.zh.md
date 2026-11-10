@@ -20,9 +20,12 @@
 ## GLM-5.3-Flash 在 vLLM 上启动不了 —— 怎么回事？
 **已知阻塞项。** `glm5_next` 使用无 rope 的 MLA（`qk_rope_head_dim=0`），原版 vLLM
 在 SM120（RTX PRO 6000）上崩溃：`assert "pe_dim must be 64 for fp8_ds_mla"`
-（vLLM issues #53963、#55773）。修复候选 PR #55277 / #55778 / FlashInfer #4802
-尚未合入上游。配方诚实地记录了该阻塞；均衡数学已就绪并经测试 —— 上游修复
-一到，启动即可工作。
+（vLLM issues #53963、#55773）。修复候选 PR #55277（2026-09-04 合入）和 FlashInfer #4802（2026-09-03 合入）
+**已**合入上游，但问题并未在所有构建上消失：配方固定的镜像仍受影响
+（见配方的阻塞说明），且较新的 vLLM 构建仍能复现同一 `pe_dim` 断言
+（vLLM issue #57578）。分层状态：(1) 这些配方使用的固定镜像——受影响；
+(2) 上游修复——已合入；(3) SM120 上的新 vLLM+FlashInfer——尚未验证
+（切换前请验证）。均衡数学已就绪并经测试——确认修复构建后即可启动。
 
 ## 需要 NVLink 吗？
 不需要。全部四个配方都是为纯 PCIe 的 TP4 设计的。NUMA 感知放置
@@ -38,7 +41,10 @@
 这是有意设计。三个参数必填：
 - **`IMAGE`** 必须以 `@sha256:<digest>` 固定 —— 浮动标签被拒绝。
 - **`MODEL_REVISION`**（40 字符 commit SHA）在按 id 下载模型时必需。
-- **`API_KEY`** **即使 `127.0.0.1` 也必需** —— 只有 `ALLOW_NO_AUTH=1` 可跳过，且仅限回环。
+- **`API_KEY`** 在默认 loopback 绑定（`127.0.0.1`）下**自动生成**，保存到
+  规范路径 `$HOME/.config/kvp/api_key`（mode 600；`live/api_key` 是镜像）——
+  无需手动设置。**非 loopback** 绑定必须提供显式密钥（无密钥启动会被拒绝）；
+  `ALLOW_NO_AUTH=1` 仅在 loopback 上接受。
 启动脚本不会“凑合”启动配错的服务器。见[快速上手](Quick-Start.zh)。
 
 ## 信任边界是什么（清单、remote code、docker inspect）？

@@ -21,9 +21,14 @@ planner minimises cold hits; dynamic mode pushes the hot hit-rate up further. Wa
 ## GLM-5.3-Flash does not start on vLLM — what is wrong?
 **Known blocker.** `glm5_next` uses rope-free MLA (`qk_rope_head_dim=0`) and vanilla vLLM fails
 on SM120 (RTX PRO 6000): `assert "pe_dim must be 64 for fp8_ds_mla"` (vLLM issues #53963,
-#55773). Fix candidates PR #55277 / #55778 / FlashInfer #4802 are not merged upstream yet.
-The recipe documents the blocker honestly; the balance math is ready and tested — the launch
-will work as soon as upstream lands the fix.
+#55773). Fix candidates PR #55277 (merged 2026-09-04) and FlashInfer #4802 (merged
+2026-09-03) ARE upstream now, but the bug is NOT gone for every build: the
+pinned recipe image still carries it (see the recipe's blocker note), and a
+later vLLM build reproduces the same `pe_dim` assert (vLLM issue #57578).
+Status per layer: (1) the PINNED image used by these recipes -- affected;
+(2) upstream fixes -- merged; (3) a NEW vLLM+FlashInfer on SM120 -- not yet
+proven working (verify before switching). The balance math is ready and
+tested -- the launch works when a fixed build is verified.
 
 ## Do I need NVLink?
 No. All four recipes are designed for PCIe-only TP4. NUMA-aware placement (`HOTSPLIT_NUMA_POLICY`
@@ -38,7 +43,11 @@ No. All four recipes are designed for PCIe-only TP4. NUMA-aware placement (`HOTS
 By design. Three parameters are mandatory:
 - **`IMAGE`** must be pinned by `@sha256:<digest>` — floating tags are refused.
 - **`MODEL_REVISION`** (40-char commit SHA) is required when the model is fetched by id.
-- **`API_KEY`** is required **even on `127.0.0.1`** — only `ALLOW_NO_AUTH=1` skips it, and only on loopback.
+- **`API_KEY`** is AUTO-GENERATED on the default loopback bind (`127.0.0.1`) and
+  saved to the canonical `$HOME/.config/kvp/api_key` (mode 600; `live/api_key` is
+  a mirror) — nothing to set by hand. For a **non-loopback** bind an explicit key
+  is mandatory (the launch refuses without one); `ALLOW_NO_AUTH=1` is only
+  accepted on loopback.
 The launcher will not "best effort" a misconfigured server. See the [Quick Start](Quick-Start).
 
 ## What is the trust boundary (manifest, remote code, docker inspect)?
