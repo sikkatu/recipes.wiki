@@ -68,6 +68,15 @@
 做冒烟测试。完整测量流程（TTFT/TPOT、PCIe 流量、compute-sanitizer 竞态检查）：
 见配方的 README（「验证」一节）和检查脚本。
 
+## 如何在生产环境运行并启用持久缓存？
+
+配方只启动引擎（重启之间不复用 KV）。生产部署 —— 监控、持久 LMCache 服务、重启后仍保留的
+磁盘 KV —— 请使用 [kv-persistence](https://github.com/sikkatu/kv-persistence)：克隆到
+`~/sikkatu-recipes` 旁，在 `tp4.env` 中设置 `KV_PERSIST=1`，然后在 `~/kv-persistence` 中执行
+`bash scripts/start-all.sh`。它将引擎委托给本配方的 `run-tp4-hotsplit.sh`，并附加缓存、
+身份门禁和验收测试（`test-recovery.sh`：预热 -> 重启 -> 重发，PASS = 磁盘 KV 已证明）。
+完整技术栈见 kv-persistence 的 wiki（快速上手）。
+
 ## 我可以贡献吗？
 可以 —— 欢迎在 [sikkatu/recipes](https://github.com/sikkatu/recipes) 提交 issue 和 PR。
 契约：明确写了什么在什么上运行，保留补丁 sha256 锚定，列出已知限制，

@@ -72,6 +72,16 @@ accepted on loopback).
 Full measurement procedures (TTFT/TPOT, PCIe traffic, race checks under compute-sanitizer):
 see the recipe's README ("Verify" section) and the check scripts.
 
+## How do I run this in production with a persistent cache?
+
+The recipes launch the engine alone (no KV reuse between restarts). For production --
+monitoring, a persistent LMCache server and disk-backed KV that survives restarts -- use
+[kv-persistence](https://github.com/sikkatu/kv-persistence): clone it next to `~/sikkatu-recipes`,
+set `KV_PERSIST=1` in `tp4.env` and run `bash scripts/start-all.sh` from `~/kv-persistence`. It
+delegates the engine to this recipe's `run-tp4-hotsplit.sh` and adds the cache, the identity gate
+and the acceptance test (`test-recovery.sh`: warm -> restart -> re-send, PASS = disk-backed KV
+proven). See the kv-persistence wiki (Quick Start) for the full stack.
+
 ## Can I contribute?
 Yes — issues and PRs are welcome at [sikkatu/recipes](https://github.com/sikkatu/recipes).
 The contract: state exactly what ran and on what, keep patch sha256 pins, list known limits,

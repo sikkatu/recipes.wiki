@@ -73,6 +73,16 @@ vLLM падает на SM120 (RTX PRO 6000): `assert "pe_dim must be 64 for fp8_
 Полные процедуры измерений (TTFT/TPOT, трафик PCIe, проверка гонок под compute-sanitizer):
 см. README рецепта (раздел «Проверка») и check-скрипты.
 
+## Как запускать это в production с постоянным кэшем?
+
+Рецепты запускают только движок (без переиспользования KV между перезапусками). Для
+production -- мониторинг, постоянный LMCache-сервер и дисковый KV, переживающий перезапуск --
+используйте [kv-persistence](https://github.com/sikkatu/kv-persistence): клонируйте рядом с
+`~/sikkatu-recipes`, поставьте `KV_PERSIST=1` в `tp4.env` и выполните `bash scripts/start-all.sh`
+из `~/kv-persistence`. Он делегирует движок рецепта `run-tp4-hotsplit.sh` и добавляет кэш,
+гейт идентичности и приёмочный тест (`test-recovery.sh`: прогрев -> перезапуск -> повтор, PASS =
+дисковый KV доказан). Полный стек -- в вики kv-persistence (Quick Start).
+
 ## Могу ли я внести вклад?
 Да — issues и PR приветствуются в [sikkatu/recipes](https://github.com/sikkatu/recipes).
 Контракт: указывайте точно, что запускалось и на чём, сохраняйте sha256-пины патчей,

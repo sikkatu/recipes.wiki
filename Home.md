@@ -31,7 +31,7 @@ of an enterprise-class server, at usable decode throughput.
   launch, no credentials in the tree.
 
 ## Start here
-1. [Quick Start](Quick-Start) — from a fresh box to a serving endpoint.
+1. [Quick Start](Quick-Start) — from a fresh box to a serving endpoint (production runs through [kv-persistence](https://github.com/sikkatu/kv-persistence) with a persistent cache).
 2. [How Expert Balance Works](How-Expert-Balance-Works) — the idea, the math, the knobs.
 3. [Models & Geometry](Models-and-Geometry) — which model fits which hot budget.
 4. [FAQ](FAQ) — GLM-5.3-Flash blocker, UVA, NUMA, CUDA graphs, and more.

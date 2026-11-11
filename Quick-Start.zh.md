@@ -46,15 +46,23 @@ sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart doc
 docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
 ```
 
-## 2. 获取配方仓库
+## 2. 获取两个仓库
 
+引擎从 **kv-persistence** 技术栈（持久缓存 + 监控）启动，它会以 `KV_PERSIST=1`
+调起本配方。请克隆两个仓库：
 ```bash
-# 仓库内还有嵌套的 recipes/ 目录 —— 克隆到单独文件夹，路径才无歧义
+# 配方仓库内有嵌套的 recipes/ 目录 -- 克隆到单独文件夹
 git clone https://github.com/sikkatu/recipes.git ~/sikkatu-recipes
+git clone https://github.com/sikkatu/kv-persistence.git ~/kv-persistence
 cd ~/sikkatu-recipes/recipes/rtx-pro-6000/mimo-v2.6-pro-hotsplit
 ```
+* **recipes**（`~/sikkatu-recipes`）-- 模型配方：启动器、补丁和检查脚本（本目录为
+  MiMo-V2.6-Pro 配方）；
+* **kv-persistence**（`~/kv-persistence`）-- 生产技术栈：`start-all.sh` 启动
+  监控 + 持久 LMCache 服务 + 引擎，并以 `KV_PERSIST=1` 将引擎委托给本配方的
+  `run-tp4-hotsplit.sh`，使缓存块在重启后保留（磁盘 KV）。
 
-后续所有命令都在**这个**目录执行 —— 不用反复猜 `cd` 路径。
+下方多数命令在**本**配方目录执行。第 6 步的生产启动在 `~/kv-persistence` 中执行。
 
 ## 3. 固定容器镜像（必填）
 启动脚本拒绝浮动标签。请使用补丁所针对的固定 nightly 构建（它包含补丁要挂钩的
@@ -187,41 +195,55 @@ export API_KEY="$(openssl rand -hex 24)"    # 请记下来 —— 发送 API 请
 
 纯回环调试可以用 `ALLOW_NO_AUTH=1 BIND=127.0.0.1` 代替 —— 其他任何绑定都必须有密钥。
 
-## 6. 首次运行 —— 安全基线（修复后的模型加载器 + UVA）
+## 6. 启动引擎
 
-从未改动的基线和**小**上下文开始。`CPU_OFFLOAD_GB` **必须覆盖整个每 rank 专家库**
-（MiMo ≈ 123 GiB）—— 否则部分专家留在 VRAM，Marlin 格式权重转换会 CUDA OOM 失败。
-注意：UVA 固定内存 = 4 × `CPU_OFFLOAD_GB`（MiMo 为 512 GiB）—— 请给虚拟机分配
-**≥ 800 GiB 内存**（固定内存不会被换出）。启动脚本会检查可用 RAM 并在不足时警告。
+`CPU_OFFLOAD_GB` **必须覆盖整个每 rank 专家库**（MiMo ≈ 123 GiB）—— 否则部分专家
+留在 VRAM，Marlin 格式权重转换会 CUDA OOM 失败。UVA 固定内存 = 4 × `CPU_OFFLOAD_GB`
+（MiMo 为 512 GiB）—— 请给虚拟机分配 **≥ 800 GiB 内存**（固定内存不会被换出）。
+启动脚本会检查可用 RAM 并在不足时警告。
 
+### 6a. 生产运行 —— 持久缓存（推荐）
+
+从 **kv-persistence** 启动整个技术栈（监控 + LMCache 缓存服务 + 带 `KV_PERSIST=1`
+的引擎）。它会自动找到本配方（`RECIPE_DIR`，或 `~/sikkatu-recipes` / `~/recipes`
+克隆目录），并把引擎委托给 `run-tp4-hotsplit.sh`：
 ```bash
-export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"   # 来自步骤 3
-export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85   # MAX_MODEL_LEN 默认 1048576（1M 上下文）   # 整个专家库（~123 GiB/rank）放入 UVA
-bash scripts/run-tp4-uva.sh          # API 密钥自动生成并保存到 live/api_key
-bash scripts/check-tp4-api.sh        # 等待 /v1/models，发送一次 chat 请求（密钥自动读取）
+cd ~/kv-persistence
+bash scripts/start-all.sh
 ```
+一切自动解析：固定的 `IMAGE`、`MODEL_DIR`（显式 `MODEL_DIR`/`KVP_MODEL_DIR` >
+`live/model_dir` > `~/models` 下的唯一目录）、same-UID 引擎和无损 zstd 编解码器。
+`KV_PERSIST=1` 时缓存块在重启后保留——用验收测试验证：
+```bash
+bash scripts/test-recovery.sh     # 预热 -> 重启 -> 重发；PASS = 磁盘 KV 已证明
+```
+停止全部 —— `bash scripts/stop-all.sh`（缓存数据保留）。
 
-基线健康后才试 hotsplit（2026-10-23 已在目标主机上端到端验证：全部 69 层在 4 个 rank 上拆分，smoke 测试连贯；投产前请做更长的质量检查；完整 Marlin 运行在重打包时 OOM，见「已知限制」）：
+### 6b. 无缓存运行（实验 / dry-run）
 
+不做持久缓存的内核实验可以直接运行本配方的启动器（重启之间不复用 KV）：
+```bash
+cd ~/sikkatu-recipes/recipes/rtx-pro-6000/mimo-v2.6-pro-hotsplit
+export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"   # 来自步骤 3
+export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"
+export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85   # MAX_MODEL_LEN 默认 1048576（1M 上下文）
+bash scripts/run-tp4-uva.sh               # 安全基线：修复后的加载器 + UVA offload
+bash scripts/check-tp4-api.sh             # 等待 /v1/models，发送一次 chat 请求（密钥自动读取）
+```
+UVA 基线是未改动的参考。基线健康后才试 hotsplit（2026-10-23 已在目标主机端到端
+验证：69 层在 4 rank 上拆分，smoke 测试连贯；投产前请做更长的质量检查；完整
+Marlin 运行在重打包时 OOM，见「已知限制」）：
 ```bash
 # 先停止 UVA 基线 —— 两者都用 --network host 和同一端口
 docker stop mimo-pro-tp4-uva && docker rm mimo-pro-tp4-uva
-export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"
-export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"
-export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
-export HOTSPLIT_DYNAMIC=0          # 先 static
-export HOTSPLIT_HOT_GIB=30         # 每 rank。必须设置：完整 UVA 卸载时默认预算是 0（空 hot 集合）
+export HOTSPLIT_DYNAMIC=0          # 先静态
+export HOTSPLIT_HOT_GIB=30         # 每 RANK。必须设：全量 UVA offload 时默认预算为 0（空 hot 集）
 bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit static
 ```
-
-然后是 dynamic 模式（2026-10-23 已在目标硬件上验证，单独一次运行）：
-
+然后动态模式（2026-10-23 已在目标硬件验证，独立运行）：
 ```bash
 docker stop mimo-pro-tp4-hotsplit && docker rm mimo-pro-tp4-hotsplit
-export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"
-export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"
-export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
 export HOTSPLIT_DYNAMIC=1 HOTSPLIT_HOT_GIB=30
 bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress

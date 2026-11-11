@@ -15,7 +15,7 @@
 - **安全性** —— 任何非回环绑定都必须有 API 密钥，启动前验证补丁清单，仓库中无凭据。
 
 ## 从这里开始
-1. [快速上手](Quick-Start.zh) —— 从裸机到可用端点。
+1. [快速上手](Quick-Start.zh) —— 从裸机到可用端点。（生产运行通过 [kv-persistence](https://github.com/sikkatu/kv-persistence) 持久缓存）
 2. [专家均衡如何工作](How-Expert-Balance-Works.zh) —— 思想、数学、参数。
 3. [模型与几何结构](Models-and-Geometry.zh) —— 哪个模型配哪个热门预算。
 4. [常见问题](FAQ.zh) —— GLM-5.3-Flash 阻塞项、UVA、NUMA、CUDA graph 等。

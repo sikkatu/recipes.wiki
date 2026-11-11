@@ -31,7 +31,7 @@ KV cache — даже на четырёх картах по 96 GB. Приём э
   проверяется до запуска, в дереве нет учётных данных.
 
 ## С чего начать
-1. [Быстрый старт](Quick-Start.ru) — от чистой машины до работающего endpoint.
+1. [Быстрый старт](Quick-Start.ru) — от чистой машины до работающего endpoint (production идёт через [kv-persistence](https://github.com/sikkatu/kv-persistence) с постоянным кэшем).
 2. [Как работает балансировка экспертов](How-Expert-Balance-Works.ru) — идея, математика, ручки.
 3. [Модели и геометрия](Models-and-Geometry.ru) — какая модель помещается в какой hot-бюджет.
 4. [FAQ](FAQ.ru) — блокер GLM-5.3-Flash, UVA, NUMA, CUDA graphs и многое другое.

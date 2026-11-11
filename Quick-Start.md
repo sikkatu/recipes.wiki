@@ -46,15 +46,25 @@ sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart doc
 docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
 ```
 
-## 2. Get the recipes
+## 2. Get the repositories (both)
 
+The engine runs from the **kv-persistence** stack (persistent cache + monitoring),
+which launches this recipe with `KV_PERSIST=1`. Clone BOTH repos:
 ```bash
-# the repo has a nested recipes/ directory -- clone into a distinct folder so the path is unambiguous
+# the recipes repo has a nested recipes/ directory -- clone into a distinct folder
 git clone https://github.com/sikkatu/recipes.git ~/sikkatu-recipes
+git clone https://github.com/sikkatu/kv-persistence.git ~/kv-persistence
 cd ~/sikkatu-recipes/recipes/rtx-pro-6000/mimo-v2.6-pro-hotsplit
 ```
+* **recipes** (`~/sikkatu-recipes`) -- the model recipes: launchers, patches and
+  check scripts (this directory is the MiMo-V2.6-Pro recipe);
+* **kv-persistence** (`~/kv-persistence`) -- the production stack: `start-all.sh`
+  starts monitoring + the persistent LMCache server + the engine and delegates the
+  engine to this recipe's `run-tp4-hotsplit.sh` with `KV_PERSIST=1`, so cached
+  blocks survive restarts (disk-backed KV).
 
-All further commands run from **this** directory — no repeated `cd` guessing.
+Most commands below run from **this** recipe directory. The production launch in
+step 6 runs from `~/kv-persistence`.
 
 ## 3. Pin the container image (mandatory)
 The launcher refuses floating tags. Use the pinned nightly build the patches were written
@@ -193,45 +203,60 @@ export API_KEY="$(openssl rand -hex 24)"    # write it down -- you will need it 
 For loopback-only debug without auth you may run with `ALLOW_NO_AUTH=1 BIND=127.0.0.1` — but a
 key is required for every other bind.
 
-## 6. First run — safe baseline (fixed model loader + UVA)
+## 6. Run the engine
 
-Start with the unchanged baseline and a **small** context. `CPU_OFFLOAD_GB` **must cover the
-whole per-rank expert bank** (MiMo ≈ 123 GiB) — otherwise part of the experts stays in VRAM
-and the Marlin-format weight conversion fails with CUDA OOM. Note that UVA pinned memory is
-4 × `CPU_OFFLOAD_GB` (512 GiB for MiMo) — give the virtual machine **≥ 800 GiB of RAM**
-(pinned memory is never swapped out). The launcher checks available RAM and warns when the
-budget is too tight.
+`CPU_OFFLOAD_GB` **must cover the whole per-rank expert bank** (MiMo ≈ 123 GiB) —
+otherwise part of the experts stays in VRAM and the Marlin-format weight conversion
+fails with CUDA OOM. UVA pinned memory is 4 × `CPU_OFFLOAD_GB` (512 GiB for MiMo) —
+give the virtual machine **≥ 800 GiB of RAM** (pinned memory is never swapped out).
+The launcher checks available RAM and warns when the budget is too tight.
 
+### 6a. Production run — persistent cache (recommended)
+
+Start the whole stack from **kv-persistence** (monitoring + the LMCache cache server
++ the engine with `KV_PERSIST=1`). It finds this recipe by itself (`RECIPE_DIR`, or
+the `~/sikkatu-recipes` / `~/recipes` clone layouts) and delegates the engine to
+`run-tp4-hotsplit.sh`:
 ```bash
-export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"   # from step 3
-export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85   # MAX_MODEL_LEN defaults to 1048576 (1M context)   # the whole expert bank (~123 GiB/rank) goes to UVA
-bash scripts/run-tp4-uva.sh          # the API key is auto-generated and saved to ~/.config/kvp/api_key
-bash scripts/check-tp4-api.sh        # waits for /v1/models, sends one chat request (reads the key itself)
+cd ~/kv-persistence
+bash scripts/start-all.sh
 ```
+Everything resolves automatically: the pinned `IMAGE`, `MODEL_DIR` (explicit
+`MODEL_DIR`/`KVP_MODEL_NAME` > `live/model_dir` > the single dir under `~/models`),
+the same-UID engine and the lossless zstd codec. With `KV_PERSIST=1` cached blocks
+survive restarts — verify with the acceptance test:
+```bash
+bash scripts/test-recovery.sh     # warm -> restart -> re-send; PASS = disk-backed KV proven
+```
+Stop everything with `bash scripts/stop-all.sh` (cache data is kept).
 
-Only when the baseline is healthy, try hotsplit (verified end-to-end on the target host 2026-10-23:
-all 69 layers split on 4 ranks, smoke test coherent; run longer quality checks before production;
-the FULL Marlin run OOMs at the repack, see Known limits):
+### 6b. Cache-less run (experiment / dry-run)
 
+For kernel experiments without the persistent cache you can run this recipe's
+launchers directly (no KV reuse between restarts):
+```bash
+cd ~/sikkatu-recipes/recipes/rtx-pro-6000/mimo-v2.6-pro-hotsplit
+export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"   # from step 3
+export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"
+export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85   # MAX_MODEL_LEN defaults to 1048576 (1M context)
+bash scripts/run-tp4-uva.sh               # safe baseline: fixed model loader + UVA offload
+bash scripts/check-tp4-api.sh             # waits for /v1/models, sends one chat request (reads the key itself)
+```
+The UVA baseline is the unmodified reference. Only when it is healthy, try hotsplit
+(verified end-to-end on the target host 2026-10-23: all 69 layers split on 4 ranks,
+smoke test coherent; run longer quality checks before production; the FULL Marlin
+run OOMs at the repack, see Known limits):
 ```bash
 # stop the UVA baseline first -- both use --network host and the same port
 docker stop mimo-pro-tp4-uva && docker rm mimo-pro-tp4-uva
-export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"
-export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"
-export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
 export HOTSPLIT_DYNAMIC=0          # static first
 export HOTSPLIT_HOT_GIB=30         # PER RANK. Required here: with full UVA offload the default budget is 0 (empty hot set)
 bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit static
 ```
-
 Then dynamic mode (verified on target hardware 2026-10-23, separate run):
-
 ```bash
 docker stop mimo-pro-tp4-hotsplit && docker rm mimo-pro-tp4-hotsplit
-export MODEL_DIR="$HOME/models/MiMo-V2.6-Pro-MOPD"
-export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"
-export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85
 export HOTSPLIT_DYNAMIC=1 HOTSPLIT_HOT_GIB=30
 bash scripts/run-tp4-hotsplit.sh
 bash scripts/check-hotsplit-tp4.sh mimo-pro-tp4-hotsplit dynamic expect-progress
