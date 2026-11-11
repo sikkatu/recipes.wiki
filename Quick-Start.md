@@ -107,6 +107,12 @@ files you verified.
 ### Option A — download the whole model repo to a local directory (recommended)
 
 ```bash
+# Run this block as-is. It is wrapped in fetch_model() on purpose: any
+# failed check aborts ONLY the download via a plain `return 1` -- safe in
+# an interactive shell (a bare `exit 1` would close your terminal; a bare
+# `return` outside a function would fall back to `exit`).
+fetch_model() {
+
 # 1. install the Hugging Face CLI in its own venv (not the system Python)
 python3 -m venv "$HOME/.venvs/hf-download"
 source "$HOME/.venvs/hf-download/bin/activate"
@@ -126,7 +132,7 @@ export MODEL_REVISION="$(
 )"
 if ! [[ "$MODEL_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
   echo "ERROR: could not obtain a valid model revision SHA" >&2
-  return 1 2>/dev/null || exit 1
+  return 1
 fi
 echo "Model:     $MODEL_ID"
 echo "Revision:  $MODEL_REVISION"
@@ -141,9 +147,9 @@ hf download "$MODEL_ID" \
   --local-dir "$MODEL_DIR"
 
 # 7. verify the download (config, weight index, all shards, tokenizer, revision)
-test -s "$MODEL_DIR/config.json" || { echo "ERROR: config.json missing" >&2; return 1 2>/dev/null || exit 1; }
+test -s "$MODEL_DIR/config.json" || { echo "ERROR: config.json missing" >&2; return 1; }
 find "$MODEL_DIR" -maxdepth 1 -type f -name '*.safetensors' -print -quit | grep -q . \
-  || { echo "ERROR: no safetensors files found" >&2; return 1 2>/dev/null || exit 1; }
+  || { echo "ERROR: no safetensors files found" >&2; return 1; }
 # every shard listed in the weight index must exist and be non-empty
 if ls "$MODEL_DIR"/*.index.json >/dev/null 2>&1; then
   python3 -c '
@@ -155,16 +161,20 @@ missing = [s for s in shards if not (pathlib.Path(sys.argv[1]) / s).is_file()
 if missing:
     print("ERROR: missing or empty shards:", missing, file=sys.stderr); sys.exit(1)
 print(f"shards OK: {len(shards)} files listed in {idx.name}")
-' "$MODEL_DIR" || { return 1 2>/dev/null || exit 1; }
+' "$MODEL_DIR" || { return 1; }
 fi
 # tokenizer files (at least one of the standard names)
 for f in tokenizer.json tokenizer_config.json; do
-  test -s "$MODEL_DIR/$f" || { echo "ERROR: tokenizer file $f missing" >&2; return 1 2>/dev/null || exit 1; }
+  test -s "$MODEL_DIR/$f" || { echo "ERROR: tokenizer file $f missing" >&2; return 1; }
 done
 # record the revision next to the files -- MODEL_DIR launches do NOT verify it at load time
 echo "$MODEL_REVISION" > "$MODEL_DIR/REVISION.txt"
 echo "Download completed:"
 ls -lah "$MODEL_DIR"
+return 0
+}
+
+fetch_model
 ```
 
 `hf download` with no file list downloads the **whole** repo (weights, `config.json`, tokenizer,

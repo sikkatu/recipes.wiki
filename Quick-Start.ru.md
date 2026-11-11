@@ -106,6 +106,12 @@ echo "$IMAGE"   # должен заканчиваться на @sha256:<64-hex> 
 ### Вариант A — скачать весь репозиторий модели в локальный каталог (рекомендуется)
 
 ```bash
+# Запускайте блок как есть. Он намеренно обёрнут в fetch_model(): любая
+# неудачная проверка прерывает ТОЛЬКО скачивание обычным `return 1` —
+# это безопасно в интерактивном shell (голый `exit 1` закрыл бы терминал,
+# а голый `return` вне функции эквивалентен `exit`).
+fetch_model() {
+
 # 1. установить CLI Hugging Face в отдельное Python-окружение (не системное)
 python3 -m venv "$HOME/.venvs/hf-download"
 source "$HOME/.venvs/hf-download/bin/activate"
@@ -125,7 +131,7 @@ export MODEL_REVISION="$(
 )"
 if ! [[ "$MODEL_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
   echo "ERROR: не удалось получить корректный SHA ревизии модели" >&2
-  exit 1
+  return 1
 fi
 echo "Модель:    $MODEL_ID"
 echo "Ревизия:   $MODEL_REVISION"
@@ -140,9 +146,9 @@ hf download "$MODEL_ID" \
   --local-dir "$MODEL_DIR"
 
 # 7. проверить загрузку (конфиг, индекс весов, все шарды, токенизатор, ревизия)
-test -s "$MODEL_DIR/config.json" || { echo "ERROR: нет config.json" >&2; exit 1; }
+test -s "$MODEL_DIR/config.json" || { echo "ERROR: нет config.json" >&2; return 1; }
 find "$MODEL_DIR" -maxdepth 1 -type f -name '*.safetensors' -print -quit | grep -q . \
-  || { echo "ERROR: не найдены файлы safetensors" >&2; exit 1; }
+  || { echo "ERROR: не найдены файлы safetensors" >&2; return 1; }
 # каждый шард из индекса весов должен существовать и быть непустым
 if ls "$MODEL_DIR"/*.index.json >/dev/null 2>&1; then
   python3 -c '
@@ -154,16 +160,20 @@ missing = [s for s in shards if not (pathlib.Path(sys.argv[1]) / s).is_file()
 if missing:
     print("ERROR: отсутствуют или пустые шарды:", missing, file=sys.stderr); sys.exit(1)
 print(f"шарды в порядке: {len(shards)} файлов из {idx.name}")
-' "$MODEL_DIR" || { return 1 2>/dev/null || exit 1; }
+' "$MODEL_DIR" || { return 1; }
 fi
 # файлы токенизатора (хотя бы один из стандартных)
 for f in tokenizer.json tokenizer_config.json; do
-  test -s "$MODEL_DIR/$f" || { echo "ERROR: нет файла токенизатора $f" >&2; exit 1; }
+  test -s "$MODEL_DIR/$f" || { echo "ERROR: нет файла токенизатора $f" >&2; return 1; }
 done
 # сохранить ревизию рядом с файлами — при MODEL_DIR лаунчер НЕ сверяет её при загрузке
 echo "$MODEL_REVISION" > "$MODEL_DIR/REVISION.txt"
 echo "Загрузка завершена:"
 ls -lah "$MODEL_DIR"
+return 0
+}
+
+fetch_model
 ```
 
 `hf download` без перечисления файлов скачивает **весь** репозиторий (веса, `config.json`,

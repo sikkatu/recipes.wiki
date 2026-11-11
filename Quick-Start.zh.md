@@ -103,6 +103,11 @@ SHA，服务器加载的正是你验证过的那批文件。
 ### 方案 A —— 把整个模型仓库下载到本地目录（推荐）
 
 ```bash
+# 请整块直接执行。此处特意用 fetch_model() 包裹：任何检查失败只用
+# 普通的 `return 1` 中断下载本身 —— 在交互式 shell 中安全
+# （裸 `exit 1` 会关闭终端；函数外的裸 `return` 等价于 `exit`）。
+fetch_model() {
+
 # 1. 在独立的 Python 虚拟环境中安装 Hugging Face CLI（不用系统 Python）
 python3 -m venv "$HOME/.venvs/hf-download"
 source "$HOME/.venvs/hf-download/bin/activate"
@@ -122,7 +127,7 @@ export MODEL_REVISION="$(
 )"
 if ! [[ "$MODEL_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
   echo "ERROR: 无法获取有效的模型修订版 SHA" >&2
-  exit 1
+  return 1
 fi
 echo "模型:    $MODEL_ID"
 echo "修订版:  $MODEL_REVISION"
@@ -137,9 +142,9 @@ hf download "$MODEL_ID" \
   --local-dir "$MODEL_DIR"
 
 # 7. 验证下载（配置、权重索引、所有 shards、分词器、修订版）
-test -s "$MODEL_DIR/config.json" || { echo "ERROR: 缺少 config.json" >&2; exit 1; }
+test -s "$MODEL_DIR/config.json" || { echo "ERROR: 缺少 config.json" >&2; return 1; }
 find "$MODEL_DIR" -maxdepth 1 -type f -name '*.safetensors' -print -quit | grep -q . \
-  || { echo "ERROR: 未找到 safetensors 文件" >&2; exit 1; }
+  || { echo "ERROR: 未找到 safetensors 文件" >&2; return 1; }
 # 权重索引中列出的每个 shard 都必须存在且非空
 if ls "$MODEL_DIR"/*.index.json >/dev/null 2>&1; then
   python3 -c '
@@ -151,16 +156,20 @@ missing = [s for s in shards if not (pathlib.Path(sys.argv[1]) / s).is_file()
 if missing:
     print("ERROR: 缺失或为空的 shards:", missing, file=sys.stderr); sys.exit(1)
 print(f"shards 正常：{len(shards)} 个文件（{idx.name}）")
-' "$MODEL_DIR" || { return 1 2>/dev/null || exit 1; }
+' "$MODEL_DIR" || { return 1; }
 fi
 # 分词器文件（至少一个标准名称）
 for f in tokenizer.json tokenizer_config.json; do
-  test -s "$MODEL_DIR/$f" || { echo "ERROR: 缺少分词器文件 $f" >&2; exit 1; }
+  test -s "$MODEL_DIR/$f" || { echo "ERROR: 缺少分词器文件 $f" >&2; return 1; }
 done
 # 把修订版保存在文件旁边 —— MODEL_DIR 启动时不会校验它
 echo "$MODEL_REVISION" > "$MODEL_DIR/REVISION.txt"
 echo "下载完成："
 ls -lah "$MODEL_DIR"
+return 0
+}
+
+fetch_model
 ```
 
 不指定文件列表的 `hf download` 会下载**整个**仓库（权重、`config.json`、分词器、索引）——
