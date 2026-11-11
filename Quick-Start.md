@@ -2,18 +2,18 @@
 
 > [English](Home) | [Русский](Quick-Start.ru) | [中文](Quick-Start.zh)
 
-From a fresh **Debian 12** machine to a serving endpoint. **Read the three mandatory parameters first** —
+From a fresh **Debian 12** machine to a serving endpoint. **Read the required parameters first** —
 the launcher refuses to start without them, and that is by design.
 
 > **Target OS: Debian 12 (bookworm).** Commands also work on Ubuntu 22.04/24.04 with `apt`.
 
-## The three things the launcher will not start without
+## What the launcher will not start without
 
 | Parameter | Why | How to get it |
 |---|---|---|
 | `IMAGE` | Must be pinned by **sha256 digest** — floating tags are refused | step 3 |
 | `MODEL_REVISION` | Required when the model is fetched **by id** (not from a local dir) | the model's commit SHA |
-| `API_KEY` | On loopback it is **auto-generated** and saved to `live/api_key`; for a non-loopback bind an explicit key is mandatory | not needed on loopback |
+| `API_KEY` | On loopback it is **auto-generated** and saved to the canonical `$HOME/.config/kvp/api_key` (`live/api_key` is a mirror); for a non-loopback bind an explicit key is mandatory | not needed on loopback |
 
 ## 0. Check the machine
 
@@ -180,7 +180,7 @@ what the server loads. Note the cache is **not** wiped by rollback (see `scripts
 ## 5. API key (generated automatically)
 
 **There is nothing to do.** On a loopback address (`127.0.0.1`) the launcher generates a key on
-the first start and saves it to `live/api_key` (mode 600, covered by `.gitignore`). The key is
+the first start and saves it to the canonical `$HOME/.config/kvp/api_key` (mode 600; `live/api_key` is a mirror for older tooling). The key is
 reused across restarts — you never create or export it yourself. `check-tp4-api.sh` and
 `manage.sh` read it from there automatically.
 
@@ -205,7 +205,7 @@ budget is too tight.
 ```bash
 export IMAGE="vllm/vllm-openai:nightly-8e2beaa3bff595577a069d49d96bde9074294ec2@sha256:167ccd8696bc09f1b63301185134e04b883623f8adcbd8e3a0ec3140a193abcf"   # from step 3
 export CPU_OFFLOAD_GB=128 GPU_UTIL=0.85   # MAX_MODEL_LEN defaults to 1048576 (1M context)   # the whole expert bank (~123 GiB/rank) goes to UVA
-bash scripts/run-tp4-uva.sh          # the API key is auto-generated and saved to live/api_key
+bash scripts/run-tp4-uva.sh          # the API key is auto-generated and saved to ~/.config/kvp/api_key
 bash scripts/check-tp4-api.sh        # waits for /v1/models, sends one chat request (reads the key itself)
 ```
 
