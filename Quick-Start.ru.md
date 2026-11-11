@@ -154,7 +154,7 @@ missing = [s for s in shards if not (pathlib.Path(sys.argv[1]) / s).is_file()
 if missing:
     print("ERROR: отсутствуют или пустые шарды:", missing, file=sys.stderr); sys.exit(1)
 print(f"шарды в порядке: {len(shards)} файлов из {idx.name}")
-' "$MODEL_DIR" || exit 1
+' "$MODEL_DIR" || { return 1 2>/dev/null || exit 1; }
 fi
 # файлы токенизатора (хотя бы один из стандартных)
 for f in tokenizer.json tokenizer_config.json; do
@@ -211,19 +211,20 @@ export API_KEY="$(openssl rand -hex 24)"    # запишите себе — пр
 
 ### 6a. Production-запуск — постоянный кэш (рекомендуется)
 
-Запустите весь стек из **kv-persistence** (мониторинг + LMCache-сервер кэша + движок
-с `KV_PERSIST=1`). Он сам находит этот рецепт (`RECIPE_DIR`, либо каталоги клона
-`~/sikkatu-recipes` / `~/recipes`) и делегирует движок в `run-tp4-hotsplit.sh`:
+Production-стек живёт в **kv-persistence** (мониторинг + LMCache-сервер кэша + движок
+с `KV_PERSIST=1`): он сам находит этот рецепт (`RECIPE_DIR`, либо каталоги клона
+`~/sikkatu-recipes` / `~/recipes`) и делегирует движок в `run-tp4-hotsplit.sh`. Его
+собственный [Быстрый
+старт](https://github.com/sikkatu/kv-persistence/wiki/Quick-Start.ru) покрывает
+разовую настройку, которую эта страница не может повторить: venv `~/.venvs/lmcache`
+(`pip install -r requirements-lmcache.txt`), `setup-identity.sh` (пины в
+`configs/mimo-v2.6-pro/identity.env` приходят ПУСТЫМИ -- они заполняются и
+проверяются из ВАШЕЙ директории модели) и `cp cache.env cache.env.local`.
+Когда это сделано:
 ```bash
 cd ~/kv-persistence
-bash scripts/start-all.sh
-```
-Всё резолвится автоматически: закреплённый `IMAGE`, `MODEL_DIR` (явный
-`MODEL_DIR`/`KVP_MODEL_DIR` > `live/model_dir` > единственный каталог в `~/models`),
-движок в same-UID и lossless-кодек zstd. С `KV_PERSIST=1` закэшированные блоки
-переживают перезапуск — проверьте приёмочным тестом:
-```bash
-bash scripts/test-recovery.sh     # прогрев -> перезапуск -> повтор; PASS = дисковый KV доказан
+bash scripts/start-all.sh        # мониторинг + кэш + движок (KV_PERSIST=1)
+bash scripts/test-recovery.sh    # прогрев -> перезапуск -> повтор; PASS = дисковый KV доказан
 ```
 Остановить всё — `bash scripts/stop-all.sh` (данные кэша сохраняются).
 
@@ -291,7 +292,7 @@ bash scripts/check-prefix-cache.sh     # доля попаданий в кэш +
 
 ## Длинный контекст и кэш префиксов
 - **1M токенов — по умолчанию**: лаунчеры стартуют с `MAX_MODEL_LEN=1048576`,
-  `MAX_NUM_BATCHED_TOKENS=8192` и `KV_CACHE_DTYPE=bf16` (KV ~13.5 GiB/GPU — влезает в
+  `MAX_NUM_BATCHED_TOKENS=8192` и `KV_CACHE_DTYPE=auto` (KV ~13.5 GiB/GPU — влезает в
   бюджет, полная точность; fp8 ~6.8 GiB — только если нужен запас). Для меньшего
   KV-следа переопределите `MAX_MODEL_LEN=16384`.
 - **Prefix caching включён по умолчанию** — повторяющиеся префиксы (системный промпт,

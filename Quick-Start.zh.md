@@ -151,7 +151,7 @@ missing = [s for s in shards if not (pathlib.Path(sys.argv[1]) / s).is_file()
 if missing:
     print("ERROR: 缺失或为空的 shards:", missing, file=sys.stderr); sys.exit(1)
 print(f"shards 正常：{len(shards)} 个文件（{idx.name}）")
-' "$MODEL_DIR" || exit 1
+' "$MODEL_DIR" || { return 1 2>/dev/null || exit 1; }
 fi
 # 分词器文件（至少一个标准名称）
 for f in tokenizer.json tokenizer_config.json; do
@@ -204,18 +204,18 @@ export API_KEY="$(openssl rand -hex 24)"    # 请记下来 —— 发送 API 请
 
 ### 6a. 生产运行 —— 持久缓存（推荐）
 
-从 **kv-persistence** 启动整个技术栈（监控 + LMCache 缓存服务 + 带 `KV_PERSIST=1`
-的引擎）。它会自动找到本配方（`RECIPE_DIR`，或 `~/sikkatu-recipes` / `~/recipes`
-克隆目录），并把引擎委托给 `run-tp4-hotsplit.sh`：
+生产技术栈在 **kv-persistence**（监控 + LMCache 缓存服务 + 带 `KV_PERSIST=1` 的
+引擎）：它会自动找到本配方（`RECIPE_DIR`，或 `~/sikkatu-recipes` / `~/recipes`
+克隆目录），并把引擎委托给 `run-tp4-hotsplit.sh`。它自己的[快速
+上手](https://github.com/sikkatu/kv-persistence/wiki/Quick-Start)覆盖了本页无法
+重复的一次性设置：venv `~/.venvs/lmcache`（`pip install -r
+requirements-lmcache.txt`）、`setup-identity.sh`（`configs/mimo-v2.6-pro/identity.env`
+的 pin 是空的——由您的模型目录填写并验证）、`cp cache.env cache.env.local`。
+完成后：
 ```bash
 cd ~/kv-persistence
-bash scripts/start-all.sh
-```
-一切自动解析：固定的 `IMAGE`、`MODEL_DIR`（显式 `MODEL_DIR`/`KVP_MODEL_DIR` >
-`live/model_dir` > `~/models` 下的唯一目录）、same-UID 引擎和无损 zstd 编解码器。
-`KV_PERSIST=1` 时缓存块在重启后保留——用验收测试验证：
-```bash
-bash scripts/test-recovery.sh     # 预热 -> 重启 -> 重发；PASS = 磁盘 KV 已证明
+bash scripts/start-all.sh        # 监控 + 缓存 + 引擎（KV_PERSIST=1）
+bash scripts/test-recovery.sh    # 预热 -> 重启 -> 重发；PASS = 磁盘 KV 已证明
 ```
 停止全部 —— `bash scripts/stop-all.sh`（缓存数据保留）。
 
@@ -280,7 +280,7 @@ bash scripts/check-prefix-cache.sh     # 前缀缓存命中率 + tok/s（/metric
 
 ## 长上下文与前缀缓存
 - **1M token 是默认值**：启动脚本以 `MAX_MODEL_LEN=1048576`、
-  `MAX_NUM_BATCHED_TOKENS=8192` 和 `KV_CACHE_DTYPE=bf16` 启动（KV 约 13.5 GiB/卡 ——
+  `MAX_NUM_BATCHED_TOKENS=8192` 和 `KV_CACHE_DTYPE=auto` 启动（KV 约 13.5 GiB/卡 ——
   预算足够，全精度；仅需余量时用 fp8 约 6.8 GiB）。如需更小的 KV 占用可覆盖
   `MAX_MODEL_LEN=16384`。
 - **Prefix caching 默认开启** —— 重复前缀（系统提示、对话历史）从 KV 缓存提供，

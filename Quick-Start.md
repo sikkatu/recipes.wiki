@@ -100,7 +100,7 @@ Two terms, two different things:
 Note: with `MODEL_DIR` the launcher mounts the directory and does **not** verify its contents
 against a SHA -- `MODEL_REVISION` then only records which version you downloaded from. For
 reproducible local runs, keep the revision string next to the files and verify integrity separately.
-With `MODEL_ID` the revision **is** enforced by the launcher at fetch time. the
+With `MODEL_ID` the revision **is** enforced by the launcher at fetch time. See
 the download step below. Use the same SHA when you launch, so the server runs exactly the
 files you verified.
 
@@ -126,7 +126,7 @@ export MODEL_REVISION="$(
 )"
 if ! [[ "$MODEL_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
   echo "ERROR: could not obtain a valid model revision SHA" >&2
-  exit 1
+  return 1 2>/dev/null || exit 1
 fi
 echo "Model:     $MODEL_ID"
 echo "Revision:  $MODEL_REVISION"
@@ -141,9 +141,9 @@ hf download "$MODEL_ID" \
   --local-dir "$MODEL_DIR"
 
 # 7. verify the download (config, weight index, all shards, tokenizer, revision)
-test -s "$MODEL_DIR/config.json" || { echo "ERROR: config.json missing" >&2; exit 1; }
+test -s "$MODEL_DIR/config.json" || { echo "ERROR: config.json missing" >&2; return 1 2>/dev/null || exit 1; }
 find "$MODEL_DIR" -maxdepth 1 -type f -name '*.safetensors' -print -quit | grep -q . \
-  || { echo "ERROR: no safetensors files found" >&2; exit 1; }
+  || { echo "ERROR: no safetensors files found" >&2; return 1 2>/dev/null || exit 1; }
 # every shard listed in the weight index must exist and be non-empty
 if ls "$MODEL_DIR"/*.index.json >/dev/null 2>&1; then
   python3 -c '
@@ -155,11 +155,11 @@ missing = [s for s in shards if not (pathlib.Path(sys.argv[1]) / s).is_file()
 if missing:
     print("ERROR: missing or empty shards:", missing, file=sys.stderr); sys.exit(1)
 print(f"shards OK: {len(shards)} files listed in {idx.name}")
-' "$MODEL_DIR" || exit 1
+' "$MODEL_DIR" || { return 1 2>/dev/null || exit 1; }
 fi
 # tokenizer files (at least one of the standard names)
 for f in tokenizer.json tokenizer_config.json; do
-  test -s "$MODEL_DIR/$f" || { echo "ERROR: tokenizer file $f missing" >&2; exit 1; }
+  test -s "$MODEL_DIR/$f" || { echo "ERROR: tokenizer file $f missing" >&2; return 1 2>/dev/null || exit 1; }
 done
 # record the revision next to the files -- MODEL_DIR launches do NOT verify it at load time
 echo "$MODEL_REVISION" > "$MODEL_DIR/REVISION.txt"
@@ -213,20 +213,20 @@ The launcher checks available RAM and warns when the budget is too tight.
 
 ### 6a. Production run — persistent cache (recommended)
 
-Start the whole stack from **kv-persistence** (monitoring + the LMCache cache server
-+ the engine with `KV_PERSIST=1`). It finds this recipe by itself (`RECIPE_DIR`, or
-the `~/sikkatu-recipes` / `~/recipes` clone layouts) and delegates the engine to
-`run-tp4-hotsplit.sh`:
+The production stack lives in **kv-persistence** (monitoring + the LMCache cache
+server + the engine with `KV_PERSIST=1`): it finds this recipe by itself
+(`RECIPE_DIR`, or the `~/sikkatu-recipes` / `~/recipes` clone layouts) and
+delegates the engine to `run-tp4-hotsplit.sh`. Its own [Quick
+Start](https://github.com/sikkatu/kv-persistence/wiki/Quick-Start) covers the
+one-time setup this page cannot repeat: the `~/.venvs/lmcache` venv
+(`pip install -r requirements-lmcache.txt`), `setup-identity.sh` (the
+`configs/mimo-v2.6-pro/identity.env` pins ship EMPTY -- they are filled and
+verified from YOUR model directory), and `cp cache.env cache.env.local`.
+With those done:
 ```bash
 cd ~/kv-persistence
-bash scripts/start-all.sh
-```
-Everything resolves automatically: the pinned `IMAGE`, `MODEL_DIR` (explicit
-`MODEL_DIR`/`KVP_MODEL_NAME` > `live/model_dir` > the single dir under `~/models`),
-the same-UID engine and the lossless zstd codec. With `KV_PERSIST=1` cached blocks
-survive restarts — verify with the acceptance test:
-```bash
-bash scripts/test-recovery.sh     # warm -> restart -> re-send; PASS = disk-backed KV proven
+bash scripts/start-all.sh        # monitoring + cache + engine (KV_PERSIST=1)
+bash scripts/test-recovery.sh    # warm -> restart -> re-send; PASS = disk-backed KV proven
 ```
 Stop everything with `bash scripts/stop-all.sh` (cache data is kept).
 
@@ -294,7 +294,7 @@ bash scripts/check-prefix-cache.sh     # prefix-cache hit rate + tok/s (/metrics
 
 ## Long context and prefix caching
 - **1M tokens is the default**: the launchers start with `MAX_MODEL_LEN=1048576`,
-  `MAX_NUM_BATCHED_TOKENS=8192` and `KV_CACHE_DTYPE=bf16` (~13.5 GiB/GPU KV — fits the
+  `MAX_NUM_BATCHED_TOKENS=8192` and `KV_CACHE_DTYPE=auto` (resolves to the model dtype, bfloat16 for MiMo -- ~13.5 GiB/GPU KV — fits the
   budget, full precision; fp8 ~6.8 GiB only if you need the headroom). Override
   `MAX_MODEL_LEN=16384` for a smaller KV footprint.
 - **Prefix caching is ON by default** — repeated prefixes (system prompts, chat
