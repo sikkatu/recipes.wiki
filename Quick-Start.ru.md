@@ -213,6 +213,12 @@ export API_KEY="$(openssl rand -hex 24)"    # запишите себе — пр
 
 ## 6. Запуск движка
 
+**Дефолт параллельных запросов (с 2026-11-12)**: `MAX_NUM_SEQS=10` (история 1→2→10) —
+до 10 чатов считаются в одном батче, лишние запросы встают в очередь (никогда не падают).
+Измерены только N ≤ 2; профиль N = 3..10 снимите `scripts/concurrency-sweep.sh`.
+Переопределяйте через `MAX_NUM_SEQS=N` в `tp4.env`; честный статус — в разделе
+README «Concurrency».
+
 `CPU_OFFLOAD_GB` **обязан покрывать весь банк экспертов на rank** (MiMo ≈ 123 GiB) —
 иначе часть экспертов остаётся в VRAM, и конвертация весов в формат Marlin-ядра падает
 с CUDA OOM. Pinned-память UVA = 4 × `CPU_OFFLOAD_GB` (для MiMo это 512 GiB) —
@@ -298,6 +304,7 @@ export HOTSPLIT_NUMA_MAP="0:0,1:0,2:1,3:1"   # gpu:node пары — прове�
 bash scripts/load-test.sh 5            # 5 раундов × 10 тем, ток/с по темам + динамика hit-rate
 bash scripts/quality-compare.sh        # 5 фиксированных запросов; по разу на каждый сервер и diff
 bash scripts/check-prefix-cache.sh     # доля попаданий в кэш + ток/с (счётчики /metrics или лог движка)
+bash scripts/concurrency-sweep.sh     # N=1..10 параллельных запросов, поиск колена, проверка корректности
 ```
 
 ## Длинный контекст и кэш префиксов

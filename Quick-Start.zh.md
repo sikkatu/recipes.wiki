@@ -206,6 +206,11 @@ export API_KEY="$(openssl rand -hex 24)"    # 请记下来 —— 发送 API 请
 
 ## 6. 启动引擎
 
+**并发默认值（2026-11-12 起）**：`MAX_NUM_SEQS=10`（历史 1→2→10）——单批最多
+10 个聊天并行计算，多余请求排队（绝不失败）。目标硬件上仅实测 N ≤ 2；
+用 `scripts/concurrency-sweep.sh` 测量 N = 3..10。通过 `tp4.env` 中
+`MAX_NUM_SEQS=N` 覆盖默认值；详见 README「并发」章节。
+
 `CPU_OFFLOAD_GB` **必须覆盖整个每 rank 专家库**（MiMo ≈ 123 GiB）—— 否则部分专家
 留在 VRAM，Marlin 格式权重转换会 CUDA OOM 失败。UVA 固定内存 = 4 × `CPU_OFFLOAD_GB`
 （MiMo 为 512 GiB）—— 请给虚拟机分配 **≥ 800 GiB 内存**（固定内存不会被换出）。
@@ -285,6 +290,7 @@ export HOTSPLIT_NUMA_MAP="0:0,1:0,2:1,3:1"   # gpu:node 配对 —— 用 numact
 bash scripts/load-test.sh 5            # 5 轮 × 10 个主题，按主题 tok/s + hit-rate 演变
 bash scripts/quality-compare.sh        # 5 个固定查询；每个服务器各跑一次并 diff
 bash scripts/check-prefix-cache.sh     # 前缀缓存命中率 + tok/s（/metrics 计数器或引擎日志）
+bash scripts/concurrency-sweep.sh     # N=1..10 并发请求、拐点检测、正确性验证
 ```
 
 ## 长上下文与前缀缓存

@@ -215,6 +215,13 @@ key is required for every other bind.
 
 ## 6. Run the engine
 
+**Concurrency default (since 2026-11-12)**: `MAX_NUM_SEQS=10` (history 1→2→10)
+lets up to 10 chats compute in one batch; extra requests queue (never fail).
+Only N ≤ 2 is measured on target hardware; to profile N = 3..10 on your own
+load use `scripts/concurrency-sweep.sh` (added below in "Measurement tools").
+Override with `MAX_NUM_SEQS=N` in `tp4.env`. See the recipe README section
+"Concurrency" for the honest status and the CUDA-graphs caveat.
+
 `CPU_OFFLOAD_GB` **must cover the whole per-rank expert bank** (MiMo ≈ 123 GiB) —
 otherwise part of the experts stays in VRAM and the Marlin-format weight conversion
 fails with CUDA OOM. UVA pinned memory is 4 × `CPU_OFFLOAD_GB` (512 GiB for MiMo) —
@@ -300,6 +307,7 @@ and `lstopo` on the **host** (Proxmox), not inside the VM.
 bash scripts/load-test.sh 5            # 5 rounds x 10 topics, prints tok/s per topic + hit-rate evolution
 bash scripts/quality-compare.sh        # 5 fixed queries; run once per server and diff the outputs
 bash scripts/check-prefix-cache.sh     # prefix-cache hit rate + tok/s (/metrics counters or engine log)
+bash scripts/concurrency-sweep.sh     # N=1..10 parallel requests, knee detection, correctness check
 ```
 
 ## Long context and prefix caching
